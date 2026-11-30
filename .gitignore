@@ -4,3 +4,20 @@
 apm_modules/
 .claude/
 .mcp.json
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.import_linter_cache/
+.ipynb_checkpoints/
+
+# Datos personales y resultados: nunca al repositorio
+profile.md
+criteria.yaml
+data/
+output/
+
+# Memoria local del agente
+.memsearch/
