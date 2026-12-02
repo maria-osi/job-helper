@@ -57,21 +57,23 @@ modules = [
 [[tool.importlinter.contracts]]
 name = "Playwright solo en sources"
 type = "forbidden"
-source_modules = [
-    "job_helper.domain",
-    "job_helper.application",
-    "job_helper.infrastructure.ai",
-    "job_helper.infrastructure.storage",
-]
+source_modules = ["job_helper"]
 forbidden_modules = ["playwright"]
+ignore_imports = [
+    "job_helper.infrastructure.sources -> playwright",
+    "job_helper.infrastructure.sources.** -> playwright",
+]
+unmatched_ignore_imports_alerting = "none"
 
 [[tool.importlinter.contracts]]
 name = "LangChain y LangGraph solo en ai"
 type = "forbidden"
-source_modules = [
-    "job_helper.domain",
-    "job_helper.application",
-    "job_helper.infrastructure.sources",
-    "job_helper.infrastructure.storage",
-]
+source_modules = ["job_helper"]
 forbidden_modules = ["langchain", "langgraph"]
+ignore_imports = [
+    "job_helper.infrastructure.ai -> langchain",
+    "job_helper.infrastructure.ai.** -> langchain",
+    "job_helper.infrastructure.ai -> langgraph",
+    "job_helper.infrastructure.ai.** -> langgraph",
+]
+unmatched_ignore_imports_alerting = "none"

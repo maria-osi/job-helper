@@ -1,4 +1,4 @@
-# Mapa de capas
+# Arquitectura
 
 Referencia para ubicar el código. Hoy las capas están vacías; lo marcado como previsto aún no existe.
 
@@ -7,9 +7,9 @@ Referencia para ubicar el código. Hoy las capas están vacías; lo marcado como
 | Rol | Ruta | Notas |
 | --- | --- | --- |
 | Presentación | `notebooks/` | Prevista |
-| Aplicación | `src/job_helper/application/` | Casos de uso y puertos |
+| Aplicación | `src/job_helper/application/` | Casos de uso y puertos (previstos) |
 | Dominio | `src/job_helper/domain/` | Ofertas, filtros y deduplicación (previstos) |
-| Infraestructura | `src/job_helper/infrastructure/` | `sources/` obtiene ofertas, `ai/` las puntúa, `storage/` guarda ficheros |
+| Infraestructura | `src/job_helper/infrastructure/` | `sources/` obtiene ofertas, `ai/` las puntúa, `storage/` guarda ficheros (previstos) |
 | Shared | Sin carpeta | Se crea cuando haga falta |
 | Platform | Sin carpeta | Se crea cuando haga falta |
 | Raíz de composición | `src/job_helper/composition.py` | Único sitio que crea dependencias concretas |

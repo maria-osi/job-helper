@@ -16,7 +16,7 @@ apm install --frozen
 cp .env.example .env
 ```
 
-Rellena `GITHUB_TOKEN` en `.env` y ejecuta `/configure-models` en Claude Code.
+Rellena `GITHUB_TOKEN` en `.env`. `OLLAMA_BASE_URL` y `OLLAMA_MODEL` no hacen falta todavía: el proyecto aún no usa el modelo local. Después ejecuta `/configure-models` en Claude Code.
 
 ## Comprobaciones
 
@@ -29,7 +29,7 @@ uv run lint-imports
 
 ## Cómo se trabaja
 
-El proyecto usa [delivery-workflow](https://github.com/venturars/delivery-workflow) en simple mode: los cambios van en `staging`, de una tarea en una, y llegan a `main` con una pull request fusionada con merge commit.
+El proyecto usa [delivery-workflow](https://github.com/venturars/delivery-workflow) en simple mode: los cambios van en `staging`, una tarea cada vez, y llegan a `main` con una pull request.
 
 ## Límites
 
