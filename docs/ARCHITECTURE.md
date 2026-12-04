@@ -1,17 +1,17 @@
 # Arquitectura
 
-Referencia para ubicar el código. Solo el notebook de la presentación está previsto; el resto existe, aunque `infrastructure/sources/` es un paquete sin código.
+Referencia para ubicar el código. Todo existe, aunque `infrastructure/sources/` es un paquete sin código.
 
 ## Mapa de capas
 
 | Rol | Ruta | Notas |
 | --- | --- | --- |
-| Presentación | `notebooks/` | Prevista |
+| Presentación | `notebooks/` | `daily_shortlist.ipynb`; solo importa `job_helper.bootstrap` |
 | Aplicación | `src/job_helper/application/` | Casos de uso `build_daily_shortlist` y `build_purge_old_offers`; `RunBrake`; puertos de bloqueo, log, sesión y página de navegador, `OfferSource`, `CriteriaSource`, `ProfileSource`, `OfferStateStore` y `SemanticMemory` |
 | Dominio | `src/job_helper/domain/` | Oferta, criterios, exclusión, puntuación, estado de oferta, plazos de conservación, deduplicación, presupuesto de volumen, ritmo humano, señales de riesgo, URLs, extracción de HTML y errores. Solo biblioteca estándar |
 | Infraestructura | `src/job_helper/infrastructure/` | `browser/` (sesión de Chrome por CDP, espera real y `LinkedInOfferSource`), `storage/` (`criteria.yaml`, `profile.md`, bloqueo y log en `data/`), `ai/` (estado de ofertas en SQLite y memoria con Mem0 y Qdrant). `sources/` existe como paquete sin código |
 | Shared y Platform | Sin carpeta | Se crean cuando haga falta |
-| Raíz de composición | `src/job_helper/bootstrap/` | Único sitio que crea dependencias concretas y el único que importa `ai`, `storage` y `browser` a la vez. Expone `build_daily_shortlist_service`, `build_purge_old_offers_service` y `first_login` |
+| Raíz de composición | `src/job_helper/bootstrap/` | Único sitio que crea dependencias concretas y el único que importa `ai`, `storage` y `browser` a la vez. Expone `list_daily_shortlist`, `build_daily_shortlist_service`, `build_purge_old_offers_service` y `first_login` |
 | Plantillas locales | `profile.example.md` y `criteria.example.yaml`, en la raíz | Fuera de las capas. `profile.md` y `criteria.yaml` no se versionan |
 | Pruebas | `tests/` | Árboles paralelos a `src/` (`domain/`, `application/`, `infrastructure/`) y, en la raíz, los tests de fronteras, de `.gitignore` y de plantillas |
 

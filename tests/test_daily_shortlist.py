@@ -14,7 +14,7 @@ from job_helper.bootstrap import DailyShortlistError, list_daily_shortlist
 from job_helper.bootstrap import shortlist as module
 from job_helper.domain.errors import RunBlockedError
 
-ENV = {"OPENCODE_BASE_URL": "https://api.example.com", "OPENCODE_API_KEY": "sekret"}
+ENV = {"AI_BASE_URL": "https://api.example.com", "AI_API_KEY": "sekret"}
 NOTEBOOK = Path(__file__).parent.parent / "notebooks" / "daily_shortlist.ipynb"
 
 
@@ -55,7 +55,7 @@ def test_invalid_config_fails_before_chrome(tmp_path: Path) -> None:
     events: list[str] = []
     with pytest.raises(DailyShortlistError) as error:
         call(tmp_path, {}, events)
-    assert "OPENCODE_BASE_URL" in error.value.message
+    assert "AI_BASE_URL" in error.value.message
     assert events == []
 
 

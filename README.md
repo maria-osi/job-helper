@@ -2,7 +2,7 @@
 
 Ayuda para mi búsqueda de trabajo: una lista diaria con las 5 ofertas de LinkedIn que mejor encajan con mi perfil.
 
-**Estado:** el proyecto puntúa las ofertas de LinkedIn y arma la lista diaria de hasta cinco. El dominio modela la oferta, los criterios, la exclusión, la puntuación determinista, el estado de cada oferta y los plazos de conservación. La aplicación tiene el caso de uso `build_daily_shortlist`, el de borrado manual `build_purge_old_offers`, el freno (`RunBrake`) y los puertos. La infraestructura lee `criteria.yaml` y `profile.md`, abre la sesión de Chrome, recoge ofertas (`LinkedInOfferSource`), guarda el estado en SQLite y la memoria semántica en Mem0 con Qdrant. El paquete `job_helper.bootstrap` monta los casos de uso. Ningún comando ni interfaz los ejecuta todavía: el notebook llegará con la issue #14.
+**Estado:** el proyecto puntúa las ofertas de LinkedIn y arma la lista diaria de hasta cinco. El dominio modela la oferta, los criterios, la exclusión, la puntuación determinista, el estado de cada oferta y los plazos de conservación. La aplicación tiene el caso de uso `build_daily_shortlist`, el de borrado manual `build_purge_old_offers`, el freno (`RunBrake`) y los puertos. La infraestructura lee `criteria.yaml` y `profile.md`, abre la sesión de Chrome, recoge ofertas (`LinkedInOfferSource`), guarda el estado en SQLite y la memoria semántica en Mem0 con Qdrant. El paquete `job_helper.bootstrap` monta los casos de uso. El notebook `notebooks/daily_shortlist.ipynb` ejecuta la lista diaria.
 
 ## Puesta en marcha
 
@@ -160,6 +160,12 @@ print(f"Ofertas suprimidas: {purge()}")
 
 Ejecútalo con las variables cargadas, por ejemplo con `uv run --env-file .env python purge.py`. Devuelve cuántas ofertas suprimió. Una oferta sin `saved_at` legible no se borra. Si se interrumpe, repetirlo es seguro.
 
+### Notebook
+
+`list_daily_shortlist(environ=, profile_path=, criteria_path=, data_dir=)` (en `job_helper.bootstrap`) valida la configuración de la API, abre Chrome, ejecuta la lista y cierra la sesión siempre. Todo fallo sale como `DailyShortlistError` con un mensaje seguro; los errores desconocidos llevan un texto genérico, sin causa ni valores.
+
+Para usar `notebooks/daily_shortlist.ipynb`: carga el `.env` antes de arrancar Jupyter (`uv run --env-file .env jupyter lab`), con Qdrant levantado y la sesión de LinkedIn iniciada, y ejecuta las celdas en orden. Muestra hasta cinco ofertas con sus seis subpuntuaciones, el total y las señales de confianza. No se ejecuta solo y se guarda sin salidas. Si la sesión está cerrada, muestra el mensaje y puede dejar `data/run-block`: bórralo a mano.
+
 ## Cómo se trabaja
 
 El proyecto usa [delivery-workflow](https://github.com/venturars/delivery-workflow) en simple mode: los cambios van en `staging`, una tarea cada vez, y llegan a `main` con una pull request.
@@ -168,6 +174,6 @@ El proyecto usa [delivery-workflow](https://github.com/venturars/delivery-workfl
 
 - Las pausas aleatorias evitan un ritmo de intervalos fijos, pero no se oculta la automatización ante LinkedIn.
 - El perfil, los criterios y los resultados se quedan en tu ordenador, fuera de git. Solo el texto del perfil y el título y la descripción de las ofertas guardadas salen hacia la API de IA configurada.
-- No hay comando ni interfaz para lanzar la lista, marcar ofertas como `rechazado` o `aplicado`, ni borrar: se usan desde Python hasta que llegue el notebook.
+- No hay comando ni interfaz para marcar ofertas como `rechazado` o `aplicado`, ni para borrar: se usan desde Python. La lista diaria se lanza desde el notebook.
 
 La organización del código está en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
