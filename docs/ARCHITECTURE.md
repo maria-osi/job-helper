@@ -88,6 +88,7 @@ No son `DomainError` ni están en el catálogo. Llevan `reason` y, cuando la hay
 - `CriteriaFileError` (`storage/criteria_file.py`): lleva además `path` y `field`. `reason`: `file_not_found`, `file_unreadable`, `yaml_invalid`, `content_invalid`. Un `DomainError` al construir `Criteria` sube sin envolver.
 - `ProfileFileError` (`storage/profile_file.py`), `AiConfigError` (`ai/settings.py`, lleva `field`) y `SemanticMemoryError` (puerto en `application/semantic_memory.py`): sus mensajes nombran la variable o el campo, nunca su valor, y se relanzan sin la causa encadenada (`from None`) para que ninguna traza muestre la clave ni los textos.
 - `ChromeSessionError` (`browser/chrome_session.py`). `reason`: `chrome_not_found`, `process_exited`, `port_unavailable`, `cdp_failed`, `webdriver_detected`, `session_missing`.
+- `DailyShortlistError` es un error de la capa de composición (`bootstrap`): no es un `DomainError` y no pertenece al catálogo de errores del dominio.
 
 ## Verificación de fronteras
 
