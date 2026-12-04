@@ -1,4 +1,7 @@
-"""Git ignora los datos personales y los resultados, y versiona `.env.example`."""
+"""Git ignora los datos personales y los resultados, y versiona las plantillas.
+
+Las plantillas son `.env.example`, `profile.example.md` y `criteria.example.yaml`.
+"""
 
 import subprocess
 from pathlib import Path
@@ -12,6 +15,10 @@ PRIVATE_PATHS = [
     "criteria.yaml",
     "data/ofertas.json",
     "output/lista.md",
+]
+EXAMPLE_TEMPLATES = [
+    "profile.example.md",
+    "criteria.example.yaml",
 ]
 
 
@@ -35,5 +42,12 @@ def test_private_paths_are_ignored(path: str) -> None:
 
 def test_env_example_is_not_ignored() -> None:
     result = check_ignore(".env.example")
+    assert result.returncode == 1, result.stdout
+    assert result.stdout == ""
+
+
+@pytest.mark.parametrize("path", EXAMPLE_TEMPLATES)
+def test_example_templates_are_not_ignored(path: str) -> None:
+    result = check_ignore(path)
     assert result.returncode == 1, result.stdout
     assert result.stdout == ""

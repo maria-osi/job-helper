@@ -13,6 +13,7 @@ Referencia para ubicar el código. Hoy las capas están vacías; lo marcado como
 | Shared | Sin carpeta | Se crea cuando haga falta |
 | Platform | Sin carpeta | Se crea cuando haga falta |
 | Raíz de composición | `src/job_helper/composition.py` | Único sitio que crea dependencias concretas |
+| Plantillas locales | `profile.example.md` y `criteria.example.yaml`, en la raíz | Fuera de las capas. `profile.md` y `criteria.yaml` no se versionan |
 | Pruebas | `tests/` | |
 
 ## Módulos

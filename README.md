@@ -27,6 +27,17 @@ uv run ruff format --check
 uv run lint-imports
 ```
 
+## Perfil y criterios
+
+El repositorio guarda solo plantillas con datos ficticios: `profile.example.md` (texto libre con tu perfil) y `criteria.example.yaml` (criterios de búsqueda, exclusiones y rúbrica). Cópialas a los ficheros reales y rellénalas en local:
+
+```bash
+cp profile.example.md profile.md
+cp criteria.example.yaml criteria.yaml
+```
+
+`.gitignore` deja fuera `profile.md` y `criteria.yaml`, así que `git status` no los muestra. Edita siempre las copias, nunca las plantillas. Ningún código lee todavía estos ficheros. Ver también [Límites](#límites).
+
 ## Cómo se trabaja
 
 El proyecto usa [delivery-workflow](https://github.com/venturars/delivery-workflow) en simple mode: los cambios van en `staging`, una tarea cada vez, y llegan a `main` con una pull request.
