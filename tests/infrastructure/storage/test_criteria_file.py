@@ -34,7 +34,7 @@ TRUST_SIGNALS = [
 def document() -> dict[str, Any]:
     """Documento válido de partida; cada test recibe una copia nueva."""
     return {
-        "accepted_languages": ["español", "inglés"],
+        "accepted_languages": ["inglés", "español", "ruso"],
         "searches": [
             {
                 "roles": ["desarrollador backend"],
@@ -101,7 +101,7 @@ def load_error(path: Path) -> CriteriaFileError:
 def test_example_template_loads_into_criteria() -> None:
     criteria = find_criteria(EXAMPLE_TEMPLATE)
 
-    assert criteria.accepted_languages == ("español", "inglés")
+    assert criteria.accepted_languages == ("inglés", "español", "ruso")
     assert criteria.exclusions.required_languages == ()
     search = criteria.searches[0]
     assert search.roles == ("desarrollador backend",)

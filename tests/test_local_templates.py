@@ -97,7 +97,7 @@ def test_criteria_example_matches_contract() -> None:
     assert limits["max_profiles_visited"] == 3
     assert limits["fit_threshold"] == 70
 
-    assert criteria["accepted_languages"] == ["español", "inglés"]
+    assert criteria["accepted_languages"] == ["inglés", "español", "ruso"]
     assert criteria["exclusions"]["required_languages"] == []
     for name in EXCLUSION_LISTS:
         values = criteria["exclusions"][name]

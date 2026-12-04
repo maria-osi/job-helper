@@ -1,5 +1,5 @@
 # Idiomas que la persona acepta en la oferta; el filtro de idioma descarta la oferta que exige otros.
-accepted_languages: ["español", "inglés"]
+accepted_languages: ["inglés", "español", "ruso"]
 # Búsquedas que se lanzan en cada ejecución.
 searches:
   # Puestos que se buscan.
