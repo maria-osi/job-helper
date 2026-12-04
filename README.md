@@ -1,2 +1,39 @@
 # job-helper
-Ayuda para la búsqueda de trabajo: lista diaria de las 5 ofertas de LinkedIn que mejor encajan con mi perfil
+
+Ayuda para mi búsqueda de trabajo: una lista diaria con las 5 ofertas de LinkedIn que mejor encajan con mi perfil.
+
+**Estado:** esqueleto del proyecto. Todavía no obtiene ni puntúa ofertas.
+
+## Puesta en marcha
+
+Necesitas [uv](https://docs.astral.sh/uv/). Para el flujo de trabajo, además APM, Node 24 o posterior y GitHub CLI.
+
+```bash
+git clone https://github.com/maria-osi/job-helper.git
+cd job-helper
+uv sync
+apm install --frozen
+cp .env.example .env
+```
+
+Rellena `GITHUB_TOKEN` en `.env`. `OLLAMA_BASE_URL` y `OLLAMA_MODEL` no hacen falta todavía: el proyecto no usa el modelo local. Después ejecuta `/configure-models` en Claude Code.
+
+## Comprobaciones
+
+```bash
+uv run pytest
+uv run ruff check
+uv run ruff format --check
+uv run lint-imports
+```
+
+## Cómo se trabaja
+
+El proyecto usa [delivery-workflow](https://github.com/venturars/delivery-workflow) en simple mode: los cambios van en `staging`, una tarea cada vez, y llegan a `main` con una pull request.
+
+## Límites
+
+- No se simula comportamiento humano ni se oculta la automatización ante LinkedIn.
+- El perfil, los criterios y los resultados se quedan en tu ordenador, fuera de git.
+
+La organización del código está en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
