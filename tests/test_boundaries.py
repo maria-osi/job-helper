@@ -21,7 +21,8 @@ BIN = Path(sys.executable).parent
 SOURCES = "job_helper.infrastructure.sources"
 AI = "job_helper.infrastructure.ai"
 STORAGE = "job_helper.infrastructure.storage"
-ADAPTERS = [SOURCES, AI, STORAGE]
+BROWSER = "job_helper.infrastructure.browser"
+ADAPTERS = [SOURCES, AI, STORAGE, BROWSER]
 PACKAGES = [
     "job_helper",
     "job_helper.domain",
