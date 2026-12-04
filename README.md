@@ -2,7 +2,7 @@
 
 Ayuda para mi búsqueda de trabajo: una lista diaria con las 5 ofertas de LinkedIn que mejor encajan con mi perfil.
 
-**Estado:** esqueleto del proyecto. Todavía no obtiene ni puntúa ofertas.
+**Estado:** el dominio modela la oferta de LinkedIn, los criterios, el filtro de exclusión, la deduplicación por ID de LinkedIn y el presupuesto de volumen. Aplicación, infraestructura y presentación siguen sin construir, así que el proyecto todavía no obtiene ni puntúa ofertas.
 
 ## Puesta en marcha
 
