@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 
-from job_helper.domain.job_offer import AnnualSalary, JobOffer
+from job_helper.domain.job_offer import AnnualSalary, JobOffer, TrustSignal
 from job_helper.domain.modality import Modality
 
 
@@ -56,3 +56,40 @@ def test_job_offer_optional_fields_stay_empty(
     assert Modality.HYBRID == "hybrid"
     assert Modality.ONSITE == "onsite"
     assert Modality.UNKNOWN == "unknown"
+
+
+def test_new_fields_default_to_compatible_values(
+    offer: Callable[..., JobOffer],
+) -> None:
+    plain = offer()
+
+    assert plain.hiring_contact is None
+    assert plain.company_trust_signals == ()
+    assert plain.company_size is None
+
+
+def test_new_fields_hold_given_values(offer: Callable[..., JobOffer]) -> None:
+    rich = offer(
+        hiring_contact="Ana Ejemplo",
+        company_trust_signals=(TrustSignal.VERIFIED_PAGE, TrustSignal.REPOST),
+        company_size=(51, 200),
+    )
+
+    assert rich.hiring_contact == "Ana Ejemplo"
+    assert rich.company_trust_signals == (
+        TrustSignal.VERIFIED_PAGE,
+        TrustSignal.REPOST,
+    )
+    assert rich.company_size == (51, 200)
+
+
+def test_trust_signal_identifiers() -> None:
+    assert {signal.value for signal in TrustSignal} == {
+        "verified_page",
+        "employee_count",
+        "company_age",
+        "recruitment_agency_or_consultancy",
+        "repost",
+    }
+    assert TrustSignal.VERIFIED_PAGE == "verified_page"
+    assert TrustSignal("repost") is TrustSignal.REPOST

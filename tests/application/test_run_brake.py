@@ -112,6 +112,31 @@ def test_pages_are_logged_without_query_or_fragment() -> None:
     ]
 
 
+def test_log_uses_whitelist_sanitizing() -> None:
+    brake, _, log = make()
+    brake.start(LIMITS)
+    brake.observe("https://www.linkedin.com/company/acme?x=1", "Empresa")
+    brake.observe("https://www.linkedin.com/jobs/view/123?x=1", "Oferta")
+    brake.finish(RunResult.COMPLETED)
+
+    assert [page.url for page in log.records[0].pages] == [
+        "https://www.linkedin.com/company/",
+        "https://www.linkedin.com/jobs/view/123",
+    ]
+
+
+def test_risk_is_detected_with_raw_url_and_logged_reduced() -> None:
+    brake, _, log = make()
+    brake.start(LIMITS)
+
+    with pytest.raises(RiskDetectedError):
+        brake.observe("https://www.linkedin.com/checkpoint/challenge/x?a=1", "")
+
+    assert [page.url for page in log.records[0].pages] == [
+        "https://www.linkedin.com/checkpoint/"
+    ]
+
+
 def test_misuse_raises_runtime_error() -> None:
     brake, _, _ = make()
     with pytest.raises(RuntimeError):

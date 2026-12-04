@@ -7,7 +7,7 @@ Fecha: 2026-12-04.
 
 job-helper es una herramienta personal que cada día entrega hasta cinco ofertas de LinkedIn que encajan con el perfil de la persona usuaria. Lee LinkedIn en solo lectura desde un Chrome controlado, puntúa las ofertas con reglas fijas sobre el perfil y los criterios locales, recuerda el estado de cada oferta y muestra el resultado en un notebook. Se ejecuta en el ordenador de la persona, sin servidor.
 
-Hoy existen el dominio (oferta, criterios, filtro de exclusión, deduplicación, presupuesto de volumen y ritmo humano) y el lector de `criteria.yaml`. También existen la sesión de Chrome con un perfil dedicado y el puerto de depuración solo en 127.0.0.1, el modo manual de primer login, el freno, el bloqueo y el log por ejecución, que todavía no se usan en ninguna navegación. La recolección, la shortlist, la memoria y el notebook están previstos en las issues #12 a #14.
+Hoy existen el dominio (oferta, criterios, filtro de exclusión, deduplicación, presupuesto de volumen y ritmo humano) y el lector de `criteria.yaml`. También existen la sesión de Chrome con un perfil dedicado y el puerto de depuración solo en 127.0.0.1, el modo manual de primer login, el freno, el bloqueo y el log por ejecución. La recolección de ofertas (`LinkedInOfferSource`, issue #12) navega con el freno y el presupuesto de volumen; ningún caso de uso la conecta todavía. La shortlist, la memoria y el notebook están previstos en las issues #13 y #14.
 
 Fuente: README.md; docs/ARCHITECTURE.md; entrevista (2026-12-04), issues #11 a #14
 
