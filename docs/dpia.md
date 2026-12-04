@@ -63,10 +63,10 @@ Fuente: .claude/skills/data-protection-guideline/assets/checklist.md; entrevista
 | Envío a la API de OpenCode | Enviar solo el perfil y el título y la descripción de cada oferta; no enviar `hiring_contact`; desactivar la telemetría de Mem0; confirmar el contrato de encargo (RGPD 28.3), los subencargados y las garantías de transferencia (RGPD 44 a 46) antes de usar datos reales | Previsto en la issue #13. Contrato pendiente de verificar |
 | Conservación excesiva | Uso de 30 días, bloqueo de 5 años y borrado manual con función pública; fecha `saved_at` en cada oferta guardada | Previsto en la issue #13 |
 | Falta de información | Aviso en el README con responsable, finalidad, plazos, borrado manual y que `hiring_contact` no sale de la máquina | Previsto en las issues #12 y #13 |
-| Exposición en logs y errores | Errores sin valores ni causa encadenada; log sin cookies ni contenido; URLs saneadas | Previsto en las issues #11 a #13 |
-| Acceso local | `.env`, `profile.md`, `criteria.yaml`, `data/` y `.job-helper/` fuera de git; Qdrant y el puerto de Chrome solo en 127.0.0.1 | Parcial: `.gitignore` ya excluye los ficheros; el resto, previsto |
+| Exposición en logs y errores | Errores con mensaje sin valores, rutas ni cookies y con la causa técnica en `__cause__` cuando la hay; log sin cookies ni contenido; URLs saneadas | Implementado en la issue #11 para el log, el bloqueo y los errores de la sesión de Chrome: las URLs van sin consulta ni fragmento y las rutas bajo `/in/` se reducen a `/in/`, así que no queda el alias de ningún perfil. Previsto en las issues #12 y #13 para el resto |
+| Acceso local | `.env`, `profile.md`, `criteria.yaml`, `data/` y `.job-helper/` fuera de git; Qdrant y el puerto de Chrome solo en 127.0.0.1 | Implementado en la issue #11: `.gitignore` excluye los ficheros y carpetas locales, el perfil de Chrome es dedicado y el puerto de depuración solo escucha en 127.0.0.1 mientras corre la sesión. Qdrant en 127.0.0.1, previsto en la issue #13 |
 | Borrado incompleto | El borrado manual llega al vector de Qdrant y al historial de Mem0; no hay copias de seguridad | Previsto en la issue #13 |
-| Incidentes sin rastro | El freno deja bloqueo y log con la señal y la fecha | Previsto en la issue #11 |
+| Incidentes sin rastro | El freno deja bloqueo y log con la señal y la fecha | Implementado en la issue #11: `RunBrake` escribe `data/run-block` y `data/runs.jsonl`. Todavía no vigila ninguna navegación; el cableado llega con la issue #12 |
 | Combinación de fuentes | Esta DPIA y el hecho de que la memoria solo se escribe, nunca se lee para decidir | Esta evaluación; el resto, previsto |
 
 Fuente: entrevista (2026-12-04), issues #11 a #13

@@ -15,6 +15,7 @@ PRIVATE_PATHS = [
     "criteria.yaml",
     "data/ofertas.json",
     "output/lista.md",
+    ".job-helper/chrome-profile/Default/Cookies",
 ]
 EXAMPLE_TEMPLATES = [
     "profile.example.md",

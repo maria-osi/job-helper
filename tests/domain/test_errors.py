@@ -3,7 +3,15 @@
 import pytest
 
 from job_helper.domain.criteria import Rubric
-from job_helper.domain.errors import REASONS, DomainError, Kind, domain_error
+from job_helper.domain.errors import (
+    REASONS,
+    DomainError,
+    Kind,
+    RiskDetectedError,
+    RunBlockedError,
+    domain_error,
+)
+from job_helper.domain.risk import RiskSignal
 
 MESSAGE = "Los pesos de la rúbrica no suman 100."
 
@@ -48,9 +56,22 @@ def test_rubric_weights_sum_error() -> None:
     assert str(error) == MESSAGE
     assert error.entity == "rubric"
     assert error.field == ""
-    assert set(REASONS) == {"weights_sum"}
+    assert {"weights_sum", "risk_detected", "blocked"} <= set(REASONS)
     assert REASONS["weights_sum"].kind == Kind.VALIDATION
     assert REASONS["weights_sum"].message == MESSAGE
     assert set(Kind) == {Kind.VALIDATION, Kind.NOT_FOUND, Kind.CONFLICT}
     assert built.cause is origin
     assert built.__cause__ is origin
+
+
+def test_run_errors_are_conflict_domain_errors() -> None:
+    risk = RiskDetectedError(RiskSignal.CAPTCHA)
+    blocked = RunBlockedError()
+
+    for error, code in ((risk, "run.risk_detected"), (blocked, "run.blocked")):
+        assert isinstance(error, DomainError)
+        assert error.kind == Kind.CONFLICT
+        assert error.code == code
+        assert error.entity == "run"
+        assert "http" not in error.message
+    assert risk.signal is RiskSignal.CAPTCHA
