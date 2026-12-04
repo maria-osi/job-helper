@@ -42,8 +42,8 @@ PACKAGE_MODULES = {
 }
 PACKAGE_MODULES["job_helper"] = True
 NEW_MODULES = [f"{package}.nuevo" for package in PACKAGES]
-OUTSIDE_SOURCES = [
-    m for m in [*PACKAGE_MODULES, *NEW_MODULES] if not inside(m, SOURCES)
+OUTSIDE_BROWSER = [
+    m for m in [*PACKAGE_MODULES, *NEW_MODULES] if not inside(m, BROWSER)
 ]
 OUTSIDE_AI = [m for m in [*PACKAGE_MODULES, *NEW_MODULES] if not inside(m, AI)]
 OUTSIDE_STORAGE = [
@@ -102,8 +102,8 @@ def test_skeleton_keeps_contracts(project: Path) -> None:
     assert "0 broken" in result.stdout
 
 
-@pytest.mark.parametrize("module", OUTSIDE_SOURCES)
-def test_playwright_outside_sources_is_rejected(project: Path, module: str) -> None:
+@pytest.mark.parametrize("module", OUTSIDE_BROWSER)
+def test_playwright_outside_browser_is_rejected(project: Path, module: str) -> None:
     append_import(project, module, "import playwright")
     assert_rejected(lint(project), module, "playwright")
 
@@ -111,12 +111,12 @@ def test_playwright_outside_sources_is_rejected(project: Path, module: str) -> N
 @pytest.mark.parametrize(
     "module",
     [
-        *(m for m in PACKAGE_MODULES if inside(m, SOURCES)),
-        f"{SOURCES}.nuevo",
-        f"{SOURCES}.nuevo_paquete.nuevo",
+        *(m for m in PACKAGE_MODULES if inside(m, BROWSER)),
+        f"{BROWSER}.nuevo",
+        f"{BROWSER}.nuevo_paquete.nuevo",
     ],
 )
-def test_playwright_inside_sources_is_allowed(project: Path, module: str) -> None:
+def test_playwright_inside_browser_is_allowed(project: Path, module: str) -> None:
     append_import(project, module, "import playwright")
     if module not in PACKAGE_MODULES:
         append_import(project, "job_helper.composition", f"import {module}")

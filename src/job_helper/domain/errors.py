@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import NoReturn
 
+from .risk import RiskSignal
+
 
 class Kind(StrEnum):
     VALIDATION = "VALIDATION"
@@ -42,6 +44,14 @@ REASONS: dict[str, ReasonSpec] = {
         kind=Kind.VALIDATION,
         message="Los pesos de la rúbrica no suman 100.",
     ),
+    "risk_detected": ReasonSpec(
+        kind=Kind.CONFLICT,
+        message="La página muestra una señal de riesgo y se frena la ejecución.",
+    ),
+    "blocked": ReasonSpec(
+        kind=Kind.CONFLICT,
+        message="La ejecución está bloqueada hasta que se borre el fichero de bloqueo.",
+    ),
 }
 
 
@@ -65,3 +75,30 @@ def domain_error(
 
 def fail(label: str, reason: str, cause: BaseException | None = None) -> NoReturn:
     raise domain_error(label, reason, cause)
+
+
+class RiskDetectedError(DomainError):
+    """Una página mostró una señal de riesgo (`run.risk_detected`)."""
+
+    def __init__(self, signal: RiskSignal) -> None:
+        spec = REASONS["risk_detected"]
+        super().__init__(
+            kind=spec.kind,
+            code="run.risk_detected",
+            message=spec.message,
+            entity="run",
+        )
+        self.signal = signal
+
+
+class RunBlockedError(DomainError):
+    """Hay un bloqueo previo y la ejecución no empieza (`run.blocked`)."""
+
+    def __init__(self) -> None:
+        spec = REASONS["blocked"]
+        super().__init__(
+            kind=spec.kind,
+            code="run.blocked",
+            message=spec.message,
+            entity="run",
+        )

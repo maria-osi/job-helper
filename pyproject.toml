@@ -11,6 +11,9 @@ dependencies = [
     "pyyaml>=6.0.4",
 ]
 
+[project.scripts]
+job-helper-first-login = "job_helper.composition:first_login"
+
 [build-system]
 requires = ["uv_build>=0.11.21,<0.12.0"]
 build-backend = "uv_build"
@@ -57,13 +60,13 @@ modules = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "Playwright solo en sources"
+name = "Playwright solo en browser"
 type = "forbidden"
 source_modules = ["job_helper"]
 forbidden_modules = ["playwright"]
 ignore_imports = [
-    "job_helper.infrastructure.sources -> playwright",
-    "job_helper.infrastructure.sources.** -> playwright",
+    "job_helper.infrastructure.browser -> playwright",
+    "job_helper.infrastructure.browser.** -> playwright",
 ]
 unmatched_ignore_imports_alerting = "none"
 

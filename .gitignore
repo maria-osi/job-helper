@@ -22,3 +22,6 @@ output/
 
 # Memoria local del agente
 .memsearch/
+
+# Perfil de Chrome dedicado y estado local de ejecución
+.job-helper/

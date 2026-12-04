@@ -1,0 +1,27 @@
+# Constitución
+
+## Objetivo
+
+Recibir cada día, solo para mí, las 5 ofertas de LinkedIn que mejor encajan con mi perfil, sin repetir las que ya vi.
+
+## Alcance
+
+- **Dentro:** leer LinkedIn en solo lectura con pausas humanas; puntuar las ofertas de forma determinista con mi perfil y mis criterios locales; recordar el estado de cada oferta; guardar una memoria semántica local; mostrar el resultado en un notebook.
+- **Fuera:** iniciar sesión de forma automática; escribir en LinkedIn (mensajes, conexiones, candidaturas); uso multiusuario; ocultar la automatización ante LinkedIn.
+
+## Principios
+
+- Solo lectura en LinkedIn.
+- El freno de emergencia nunca se desbloquea solo: lo borra la persona a mano.
+- El perfil, los criterios y los datos se quedan en local y fuera de git.
+- Ningún secreto ni dato personal aparece en logs ni en mensajes de error.
+- El dominio no hace entrada ni salida.
+- Los tests no usan red, LinkedIn ni servicios reales.
+- La solución más simple que cumpla la issue.
+
+## Datos personales
+
+- **Rol en el tratamiento:** responsable.
+- **Interesados:** yo, como persona usuaria, y las personas reclutadoras cuyo nombre y cargo aparecen en las ofertas públicas de LinkedIn. No hay menores de 14 años.
+- **Categorías especiales:** no.
+- **Estado de la DPIA:** pendiente.
