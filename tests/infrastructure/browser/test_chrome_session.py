@@ -67,6 +67,22 @@ class FakeLauncher:
         return process
 
 
+class FakePage:
+    url = "https://www.linkedin.com/jobs/search/"
+
+    def goto(self, url: str) -> None:
+        pass
+
+    def title(self) -> str:
+        return "Búsqueda"
+
+    def content(self) -> str:
+        return "<html></html>"
+
+    def scroll(self, pixels: int) -> None:
+        pass
+
+
 class FakeConnection:
     def __init__(
         self, cookies: list[dict[str, Any]] | None = None, webdriver: bool = False
@@ -74,12 +90,16 @@ class FakeConnection:
         self._cookies = [{"name": "li_at"}] if cookies is None else cookies
         self._webdriver = webdriver
         self.closed = False
+        self.fake_page = FakePage()
 
     def cookies(self, url: str) -> list[dict[str, Any]]:
         return self._cookies
 
     def is_webdriver(self) -> bool:
         return self._webdriver
+
+    def page(self) -> FakePage:
+        return self.fake_page
 
     def close(self) -> None:
         self.closed = True
@@ -276,3 +296,26 @@ def test_first_login_opens_visible_chrome_without_port(tmp_path: Path) -> None:
     assert launcher.processes[0].waited
     assert connector.ports == []
     assert not (tmp_path / "data").exists()
+
+
+def test_page_requires_connection(tmp_path: Path) -> None:
+    session, _, _ = make_session(tmp_path)
+
+    with pytest.raises(RuntimeError, match="La sesión de Chrome no está conectada."):
+        session.page()
+
+
+def test_page_returns_the_connection_page(tmp_path: Path) -> None:
+    session, _, connector = make_session(tmp_path)
+    session.connect()
+
+    assert session.page() is connector.connection.fake_page
+
+
+def test_page_fails_after_close(tmp_path: Path) -> None:
+    session, _, _ = make_session(tmp_path)
+    session.connect()
+    session.close()
+
+    with pytest.raises(RuntimeError, match="La sesión de Chrome no está conectada."):
+        session.page()

@@ -4,6 +4,10 @@ from dataclasses import dataclass, replace
 
 from .criteria import Limits
 
+HARD_MAX_SEARCHES = 3
+HARD_MAX_OFFERS_OPENED = 30
+HARD_MAX_PROFILES_VISITED = 3
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class VolumeBudget:
@@ -44,4 +48,16 @@ def volume_budget(limits: Limits) -> VolumeBudget:
         max_searches=limits.max_searches,
         max_offers_opened=limits.max_offers_opened,
         max_profiles_visited=limits.max_profiles_visited,
+    )
+
+
+def cap_limits(limits: Limits) -> Limits:
+    """Acota cada tope a su máximo duro; un valor negativo vale 0."""
+    return replace(
+        limits,
+        max_searches=min(max(limits.max_searches, 0), HARD_MAX_SEARCHES),
+        max_offers_opened=min(max(limits.max_offers_opened, 0), HARD_MAX_OFFERS_OPENED),
+        max_profiles_visited=min(
+            max(limits.max_profiles_visited, 0), HARD_MAX_PROFILES_VISITED
+        ),
     )

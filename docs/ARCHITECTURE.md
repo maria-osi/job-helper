@@ -1,15 +1,15 @@
 # Arquitectura
 
-Referencia para ubicar el código. El dominio, el freno de emergencia, la sesión de Chrome y el lector de `criteria.yaml` ya tienen código; lo marcado como previsto aún no existe.
+Referencia para ubicar el código. El dominio, el freno de emergencia, la sesión de Chrome, el lector de `criteria.yaml` y la recolección de ofertas de LinkedIn ya tienen código; lo marcado como previsto aún no existe.
 
 ## Mapa de capas
 
 | Rol | Ruta | Notas |
 | --- | --- | --- |
 | Presentación | `notebooks/` | Prevista |
-| Aplicación | `src/job_helper/application/` | Puertos `RunBlockStore`, `RunLogStore` y `BrowserSession`, y `RunBrake`. Los casos de uso están previstos |
-| Dominio | `src/job_helper/domain/` | Oferta, criterios, filtro de exclusión, deduplicación, presupuesto de volumen, ritmo humano, señales de riesgo, saneado de URL y errores. Solo biblioteca estándar |
-| Infraestructura | `src/job_helper/infrastructure/` | `browser/` (sesión de Chrome por CDP y espera real), `storage/` (`criteria.yaml`, bloqueo y log en `data/`). `sources/` y `ai/` están previstos |
+| Aplicación | `src/job_helper/application/` | Puertos `RunBlockStore`, `RunLogStore`, `BrowserSession`, `BrowserPage` y `OfferSource` (con `CollectionResult`), y `RunBrake`. Los casos de uso están previstos |
+| Dominio | `src/job_helper/domain/` | Oferta, criterios, filtro de exclusión, deduplicación, presupuesto de volumen, ritmo humano, señales de riesgo, saneado de URL, URLs de búsqueda, texto visible, tarjetas, detalle de oferta y errores. Solo biblioteca estándar |
+| Infraestructura | `src/job_helper/infrastructure/` | `browser/` (sesión de Chrome por CDP, espera real y `LinkedInOfferSource`), `storage/` (`criteria.yaml`, bloqueo y log en `data/`). `sources/` y `ai/` están previstos |
 | Shared y Platform | Sin carpeta | Se crean cuando haga falta |
 | Raíz de composición | `src/job_helper/composition.py` | Único sitio que crea dependencias concretas; expone `first_login()` |
 | Plantillas locales | `profile.example.md` y `criteria.example.yaml`, en la raíz | Fuera de las capas. `profile.md` y `criteria.yaml` no se versionan |
@@ -41,7 +41,7 @@ Funciones fábrica que reciben sus puertos y devuelven `execute`. No se usan cla
 
 Verbos del negocio con los que se nombran casos de uso, métodos, rutas y clientes de API. Antes de nombrar una operación, busca aquí su término; si no está, añádelo.
 
-- Verbos: `find` (leer), `pause` (esperar; solo en infraestructura), `detect` (reconocer una señal), `observe` (registrar una página vista), `connect` (abrir una sesión).
+- Verbos: `find` (leer), `pause` (esperar; solo en infraestructura), `detect` (reconocer una señal), `observe` (registrar una página vista), `connect` (abrir una sesión), `build` (construir un valor a partir de criterios), `extract` (sacar datos del HTML), `cap` (acotar a un tope), `collect` (recoger ofertas de una fuente).
 
 Ninguna operación tiene todavía caso de uso. Todas son del módulo `job_helper`.
 
@@ -52,8 +52,14 @@ Ninguna operación tiene todavía caso de uso. Todas son del módulo `job_helper
 | `volume_budget` | Presupuesto de volumen: cuenta búsquedas, ofertas abiertas y perfiles visitados (`record_*`) y señala el máximo (`*_limit_reached`) | Dominio |
 | `HumanPacer` | Calcula las esperas de una sesión con el `random.Random` que recibe (`initial_wait`, `step_gap`, `reading_time`) | Dominio |
 | `detect_risk` | Decide si una página muestra una señal de riesgo (`RiskSignal`) | Dominio |
-| `sanitize_url` | Quita consulta y fragmento y reduce las rutas bajo `/in/` a `/in/`, para que el alias no llegue al log | Dominio |
+| `sanitize_url` | Quita consulta y fragmento, conserva solo `/jobs/search/` y `/jobs/view/<id>` numérico y reduce el resto de rutas a su primer segmento, para que ningún alias llegue al log | Dominio |
+| `build_search_urls` | Construye la URL de búsqueda de cada `Search`, sin repetidas | Dominio |
+| `extract_cards` | Extrae las tarjetas mínimas de una página de resultados, sin depender de clases CSS | Dominio |
+| `extract_offer_detail` | Extrae descripción, contacto, señales de confianza y tamaño de empresa del detalle (`OfferDetail`) | Dominio |
+| `cap_limits` | Acota `Limits` a los topes duros de 3 búsquedas, 30 ofertas y 3 perfiles; un valor negativo vale 0 | Dominio |
+| `OfferSource` | Puerto: `collect` devuelve las ofertas nuevas y el presupuesto final (`CollectionResult`) | Aplicación |
 | `RunBrake` | Frena la ejecución ante una señal y deja el bloqueo y el registro (`start`, `observe`, `finish`) | Aplicación |
+| `LinkedInOfferSource` | Implementa `OfferSource` sobre `BrowserPage`: busca, abre el detalle y consulta el freno en cada página | Infraestructura (`browser`) |
 | `find_criteria` | Lee `criteria.yaml`, lo valida y lo entrega como `Criteria` | Infraestructura (`storage`) |
 | `pause` | Espera el número de segundos que recibe | Infraestructura (`browser`) |
 | `connect` | Abre la sesión de Chrome con el perfil dedicado (`ChromeSession`) y comprueba que sigue iniciada | Infraestructura (`browser`) |

@@ -1,8 +1,19 @@
 """Oferta de empleo de LinkedIn y su salario anual."""
 
 from dataclasses import dataclass
+from enum import StrEnum
 
 from .modality import Modality
+
+
+class TrustSignal(StrEnum):
+    """Señal de confianza en la empresa visible en LinkedIn."""
+
+    VERIFIED_PAGE = "verified_page"
+    EMPLOYEE_COUNT = "employee_count"
+    COMPANY_AGE = "company_age"
+    RECRUITMENT_AGENCY_OR_CONSULTANCY = "recruitment_agency_or_consultancy"
+    REPOST = "repost"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -24,3 +35,6 @@ class JobOffer:
     seniority: str | None = None
     contract_type: str | None = None
     sector: str | None = None
+    hiring_contact: str | None = None
+    company_trust_signals: tuple[TrustSignal, ...] = ()
+    company_size: tuple[int, int] | None = None

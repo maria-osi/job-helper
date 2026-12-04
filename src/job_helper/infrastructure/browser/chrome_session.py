@@ -12,7 +12,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Protocol
 
-from job_helper.application.browser_session import BrowserSession
+from job_helper.application.browser_session import BrowserPage, BrowserSession
 from job_helper.infrastructure.browser.pause import pause
 
 LINKEDIN_URL = "https://www.linkedin.com"
@@ -72,6 +72,8 @@ class CdpConnection(Protocol):
     def cookies(self, url: str) -> Sequence[Mapping[str, Any]]: ...
 
     def is_webdriver(self) -> bool: ...
+
+    def page(self) -> BrowserPage: ...
 
     def close(self) -> None: ...
 
@@ -134,6 +136,15 @@ class ChromeSession(BrowserSession):
             except Exception as close_error:
                 error.add_note(f"close() también falló: {type(close_error).__name__}")
             raise
+
+    def page(self) -> BrowserPage:
+        """Entrega la página de la conexión abierta.
+
+        Lanza `RuntimeError` si la sesión no está conectada.
+        """
+        if self._connection is None:
+            raise RuntimeError("La sesión de Chrome no está conectada.")
+        return self._connection.page()
 
     def first_login(self) -> None:
         """Abre Chrome visible con el mismo perfil y espera a que se cierre.
