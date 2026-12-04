@@ -2,14 +2,17 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 
 from job_helper.application.criteria_source import CriteriaSource
+from job_helper.application.offer_catalog import OfferCatalog
 from job_helper.application.offer_source import OfferSource
 from job_helper.application.offer_state_store import OfferStateStore
 from job_helper.application.profile_source import ProfileSource
 from job_helper.application.run_brake import RunBrake
 from job_helper.application.run_log import RunResult
 from job_helper.application.semantic_memory import MemorizedOffer, SemanticMemory
+from job_helper.domain.cataloged_offer import CatalogedOffer
 from job_helper.domain.offer_state import OfferState
 from job_helper.domain.profile_terms import extract_profile_terms
 from job_helper.domain.scoring import ScoredOffer, score_offer
@@ -31,6 +34,8 @@ def build_daily_shortlist(
     profile_source: ProfileSource,
     state: OfferStateStore,
     memory: SemanticMemory,
+    catalog: OfferCatalog,
+    clock: Callable[[], datetime],
     new_run: Callable[[], Run],
 ) -> Callable[[], tuple[ScoredOffer, ...]]:
     def execute() -> tuple[ScoredOffer, ...]:
@@ -65,6 +70,20 @@ def build_daily_shortlist(
                     url=offer.url,
                     description=offer.description,
                     total=item.total,
+                )
+            )
+            catalog.save(
+                CatalogedOffer(
+                    linkedin_id=offer.linkedin_id,
+                    title=offer.title,
+                    company=offer.company,
+                    url=offer.url,
+                    modality=offer.modality,
+                    salary=offer.salary,
+                    description=offer.description,
+                    subscores=item.subscores,
+                    total=item.total,
+                    saved_at=clock(),
                 )
             )
             state.mark_state(offer.linkedin_id, OfferState.VISTO)

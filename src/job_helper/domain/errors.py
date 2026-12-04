@@ -48,6 +48,18 @@ REASONS: dict[str, ReasonSpec] = {
         kind=Kind.CONFLICT,
         message="La página muestra una señal de riesgo y se frena la ejecución.",
     ),
+    "invalid": ReasonSpec(
+        kind=Kind.VALIDATION,
+        message="La consulta del modelo no tiene un formato válido.",
+    ),
+    "empty": ReasonSpec(
+        kind=Kind.VALIDATION,
+        message="La pregunta está vacía.",
+    ),
+    "too_long": ReasonSpec(
+        kind=Kind.VALIDATION,
+        message="La pregunta pasa de 500 caracteres.",
+    ),
     "blocked": ReasonSpec(
         kind=Kind.CONFLICT,
         message="La ejecución está bloqueada hasta que se borre el fichero de bloqueo.",

@@ -2,7 +2,7 @@
 
 Ayuda para mi búsqueda de trabajo: una lista diaria con las 5 ofertas de LinkedIn que mejor encajan con mi perfil.
 
-**Estado:** el proyecto puntúa las ofertas de LinkedIn y arma la lista diaria de hasta cinco. El dominio modela la oferta, los criterios, la exclusión, la puntuación determinista, el estado de cada oferta y los plazos de conservación. La aplicación tiene el caso de uso `build_daily_shortlist`, el de borrado manual `build_purge_old_offers`, el freno (`RunBrake`) y los puertos. La infraestructura lee `criteria.yaml` y `profile.md`, abre la sesión de Chrome, recoge ofertas (`LinkedInOfferSource`), guarda el estado en SQLite y la memoria semántica en Mem0 con Qdrant. El paquete `job_helper.bootstrap` monta los casos de uso. El notebook `notebooks/daily_shortlist.ipynb` ejecuta la lista diaria.
+**Estado:** el proyecto puntúa las ofertas de LinkedIn y arma la lista diaria de hasta cinco. El dominio modela la oferta, los criterios, la exclusión, la puntuación determinista, el estado de cada oferta, la búsqueda en el catálogo y los plazos de conservación. La aplicación tiene los casos de uso `build_daily_shortlist`, `build_purge_old_offers` y `build_find_offers`, el freno (`RunBrake`) y los puertos. La infraestructura lee `criteria.yaml` y `profile.md`, abre la sesión de Chrome, recoge ofertas (`LinkedInOfferSource`), guarda el estado y el catálogo de ofertas en SQLite, la memoria semántica en Mem0 con Qdrant y habla con Claude. El paquete `job_helper.bootstrap` monta los casos de uso. El notebook `notebooks/daily_shortlist.ipynb` ejecuta la lista diaria y `notebooks/offer_chat.ipynb` responde preguntas sobre las ofertas guardadas.
 
 ## Puesta en marcha
 
@@ -16,7 +16,7 @@ apm install --frozen
 cp .env.example .env
 ```
 
-Rellena `GITHUB_TOKEN` en `.env`. `OLLAMA_BASE_URL` y `OLLAMA_MODEL` no hacen falta: el proyecto no usa el modelo local. Las variables `AI_*` solo hacen falta para la lista diaria y el borrado de ofertas (ver [Lista diaria y memoria](#lista-diaria-y-memoria)). Después ejecuta `/configure-models` en Claude Code.
+Rellena `GITHUB_TOKEN` en `.env`. Las variables `AI_*` solo hacen falta para la lista diaria y el borrado de ofertas (ver [Lista diaria y memoria](#lista-diaria-y-memoria)). `ANTHROPIC_API_KEY` y `ANTHROPIC_MODEL` solo hacen falta para el chat de ofertas (ver [Chat de ofertas](#chat-de-ofertas)). Después ejecuta `/configure-models` en Claude Code.
 
 ## Comprobaciones
 
@@ -86,10 +86,11 @@ Ningún código lo borra.
 | `run-block` | Señal que frenó la ejecución y su fecha |
 | `runs.jsonl` | Una línea por ejecución (también las de la lista diaria): inicio y fin, páginas visitadas, límites, señal y resultado |
 | `offer-state.sqlite` | Estado de cada oferta (`visto`, `rechazado`, `aplicado`) con su fecha |
+| `offer-catalog.sqlite` | Catálogo de las ofertas puntuadas: ID, título, empresa, URL, modalidad, salario, descripción, subpuntuaciones, total y fecha de visto (`saved_at`). Sin `hiring_contact` |
 | `mem0-qdrant/` | Datos del Qdrant de la memoria semántica (vectores y descripciones) |
 | `mem0_history.db`, `mem0/` | Historial y configuración de Mem0 |
 
-Las URLs del log no llevan consulta ni fragmento. Solo se conservan completas las rutas `/jobs/search/` y `/jobs/view/<id>` con un id numérico, sin distinguir mayúsculas; cualquier otra ruta se reduce a su primer segmento (`/in/`, `/company/`, `/login/`; un id no numérico de `/jobs/view/` queda en `/jobs/`), así que no queda el alias ni el identificador de ninguna persona o empresa. `run-block`, `runs.jsonl` y `offer-state.sqlite` se conservan hasta que los borras tú; no hay borrado automático. Las descripciones y los vectores siguen los plazos de [Plazos y borrado manual](#plazos-y-borrado-manual). `data/` y `.job-helper/` están fuera de git.
+Las URLs del log no llevan consulta ni fragmento. Solo se conservan completas las rutas `/jobs/search/` y `/jobs/view/<id>` con un id numérico, sin distinguir mayúsculas; cualquier otra ruta se reduce a su primer segmento (`/in/`, `/company/`, `/login/`; un id no numérico de `/jobs/view/` queda en `/jobs/`), así que no queda el alias ni el identificador de ninguna persona o empresa. `run-block`, `runs.jsonl` y `offer-state.sqlite` se conservan hasta que los borras tú; no hay borrado automático. Las descripciones, los vectores y el catálogo siguen los plazos de [Plazos y borrado manual](#plazos-y-borrado-manual). `data/` y `.job-helper/` están fuera de git.
 
 ## Recolección de ofertas
 
@@ -109,14 +110,14 @@ La recolección lee de cada oferta el nombre y el cargo de las personas reclutad
 - **Finalidad:** mostrarme el contacto de las ofertas que decido abrir, dentro de mi búsqueda de empleo.
 - **Base:** interés legítimo en mi búsqueda de empleo (RGPD 6.1.f).
 - **Conservación de `hiring_contact`:** solo vive en memoria durante la ejecución. No se escribe en disco, ni en el log, ni en mensajes de error, y no se envía a ningún servicio.
-- **Descripción de la oferta:** puede nombrar a personas reclutadoras. Se envía a la API de IA configurada para calcular su embedding y se guarda en Qdrant y en el historial de Mem0: 30 días de uso, 5 años bloqueada y después se suprime con el borrado manual (ver [Plazos y borrado manual](#plazos-y-borrado-manual)).
+- **Descripción de la oferta:** puede nombrar a personas reclutadoras. Se envía a la API de IA configurada para calcular su embedding y se guarda en Qdrant, en el historial de Mem0 y en el catálogo local. La descripción conserva 30 días de uso y 5 años bloqueada, y después se suprime con el borrado manual (ver [Plazos y borrado manual](#plazos-y-borrado-manual)). A Anthropic no va la descripción; los campos que sí van están en [Qué sale de tu ordenador en el chat](#qué-sale-de-tu-ordenador-en-el-chat).
 - **Derechos:** de `hiring_contact` no queda copia. Si una descripción guardada te nombra, puedes dirigirte a mí como responsable del repositorio para acceder a ella, rectificarla o que la suprima.
 
 ## Lista diaria y memoria
 
 `build_daily_shortlist_service` (en `job_helper.bootstrap`) monta el caso de uso `build_daily_shortlist`. Lee `profile.md` y `criteria.yaml`, recoge ofertas, descarta las que ya conoce por su estado (`visto`, `rechazado` o `aplicado`), las puntúa de 0 a 100 con reglas fijas, sin modelo ni azar, y devuelve como máximo cinco con su total, sus seis subpuntuaciones y sus señales de confianza. Una lista vacía no es un error. Recibe la página de Chrome ya abierta, las rutas, `data_dir` y los ajustes de IA: no lee `.env` ni el entorno, y quien lo llama abre y cierra Chrome.
 
-La memoria semántica guarda en Mem0 el perfil (reemplaza la copia anterior) y, de cada oferta puntuada (haya o no entrado en la lista), su ID, título, empresa, URL, descripción, total y la fecha `saved_at`. Después marca `visto` cada una. Mem0 se llama sin inferencia: no extrae hechos y la lista no lee la memoria de ofertas.
+La memoria semántica guarda en Mem0 el perfil (reemplaza la copia anterior) y, de cada oferta puntuada (haya o no entrado en la lista), su ID, título, empresa, URL, descripción, total y la fecha `saved_at`. Guarda también cada una en el catálogo local (`data/offer-catalog.sqlite`); una oferta ya guardada se reemplaza y las vistas antes de este cambio no entran. Después marca `visto` cada una. Mem0 se llama sin inferencia: no extrae hechos y la lista no lee la memoria de ofertas.
 
 ### Qué sale de tu ordenador
 
@@ -141,7 +142,7 @@ El volumen es obligatorio: sin él los vectores quedan fuera de `data/` y de la 
 ### Plazos y borrado manual
 
 - A los 30 días de `saved_at`, una oferta queda bloqueada: se conserva solo por obligación de conservación y el flujo normal no la usa.
-- Pasados 5 años de bloqueo, se suprime: se borran su vector de Qdrant y su historial en Mem0. El perfil y las ofertas recientes o bloqueadas se conservan.
+- Pasados 5 años de bloqueo, se suprime: se borran su vector de Qdrant, su historial en Mem0 y su fila del catálogo. El perfil y las ofertas recientes o bloqueadas se conservan.
 
 Los dos plazos son constantes de la aplicación. El plazo de 5 años es una decisión del proyecto, tomada como criterio general de prescripción de acciones personales (LOPDGDD 32.1); no es un plazo legal verificado. Nada borra de forma automática: lo ejecutas tú.
 
@@ -158,13 +159,41 @@ purge = build_purge_old_offers_service(
 print(f"Ofertas suprimidas: {purge()}")
 ```
 
-Ejecútalo con las variables cargadas, por ejemplo con `uv run --env-file .env python purge.py`. Devuelve cuántas ofertas suprimió. Una oferta sin `saved_at` legible no se borra. Si se interrumpe, repetirlo es seguro.
+Ejecútalo con las variables cargadas, por ejemplo con `uv run --env-file .env python purge.py`. Devuelve cuántas ofertas suprimió de la memoria; el catálogo se limpia con el mismo criterio. Una oferta sin `saved_at` legible no se borra. Si se interrumpe, repetirlo es seguro.
 
 ### Notebook
 
 `list_daily_shortlist(environ=, profile_path=, criteria_path=, data_dir=)` (en `job_helper.bootstrap`) valida la configuración de la API, abre Chrome, ejecuta la lista y cierra la sesión siempre. Todo fallo sale como `DailyShortlistError` con un mensaje seguro; los errores desconocidos llevan un texto genérico, sin causa ni valores.
 
 Para usar `notebooks/daily_shortlist.ipynb`: carga el `.env` antes de arrancar Jupyter (`uv run --env-file .env jupyter lab`), con Qdrant levantado y la sesión de LinkedIn iniciada, y ejecuta las celdas en orden. Muestra hasta cinco ofertas con sus seis subpuntuaciones, el total y las señales de confianza. No se ejecuta solo y se guarda sin salidas. Si la sesión está cerrada, muestra el mensaje y puede dejar `data/run-block`: bórralo a mano.
+
+## Chat de ofertas
+
+`notebooks/offer_chat.ipynb` responde preguntas en lenguaje natural sobre las ofertas ya guardadas, por ejemplo «dame ofertas de este mes con N8N». Solo lee el catálogo local: no abre LinkedIn ni gasta el presupuesto de búsquedas, y no escribe estado ni memoria. El catálogo empieza vacío y lo llena la lista diaria; las ofertas vistas antes de este cambio no están.
+
+Cómo responde:
+
+- Claude interpreta la pregunta y devuelve un periodo (`today`, `this_week`, `this_month`, `last_7_days`, `last_30_days` o `any`) y una lista de términos. El código valida esa salida; si no tiene ese formato, falla con `query.invalid`.
+- El código, sin modelo, filtra por periodo (con la fecha de visto), descarta las ofertas bloqueadas por el plazo de 30 días y exige cada término como palabra completa en el título o la descripción, sin distinguir mayúsculas ni tildes. Ordena por total, luego por fecha de visto más reciente y luego por ID, y muestra como máximo 5.
+- Cada oferta lleva título, empresa, total y URL del catálogo y una frase de por qué encaja que redacta Claude. Debajo va un resumen: el código cuenta ofertas, empresas, modalidades y rango salarial de todas las coincidencias, y Claude redacta el texto. Sin coincidencias, el notebook lo avisa y no llama a Claude para redactar.
+- La pregunta tiene un máximo de 500 caracteres.
+
+Configuración: pon `ANTHROPIC_API_KEY` y `ANTHROPIC_MODEL` en `.env`. El modelo no tiene valor por defecto: lo eliges tú, porque los identificadores de modelo se retiran. La API se llama con el SDK oficial `anthropic` en la URL oficial de Anthropic, con un tiempo máximo de espera de 30 segundos por intento y 1 reintento. Arranca con `uv run --env-file .env jupyter lab`, ejecuta las celdas en orden y no hace falta Chrome ni Qdrant. `find_offers` (en `job_helper.bootstrap`) valida la configuración y convierte todo fallo en `FindOffersError` con un mensaje seguro. El notebook se guarda sin salidas.
+
+### Qué sale de tu ordenador en el chat
+
+El chat envía datos a Anthropic, fuera de tu ordenador y posiblemente fuera del Espacio Económico Europeo. Claude recibe solo esto:
+
+- Para interpretar: la pregunta y la fecha de hoy.
+- Para redactar: la pregunta y, por cada oferta mostrada, ID, título, empresa, modalidad, salario, total y subpuntuaciones, más los hechos del resumen.
+
+Nunca recibe descripciones, URL, `hiring_contact` ni el perfil. Claude no tiene herramientas ejecutables ni acceso a ficheros, y su salida solo se muestra: no se ejecuta ni se escribe en disco. Si Claude da una frase para un ID que no se mostró, se descarta.
+
+La persona responsable declara que ha revisado las condiciones de Anthropic para su cuenta de API (rol, contrato de encargo, conservación, entrenamiento y base de la transferencia fuera del EEE). Es una verificación suya: este repositorio no la comprueba ni detalla su contenido.
+
+No incluyas datos personales de terceros en la pregunta, como nombres de personas reclutadoras. El uso previsto son tecnologías y periodos. El notebook lo avisa junto a la celda de la pregunta, y el código no analiza la pregunta en busca de datos personales.
+
+Cada respuesta que muestra el notebook lleva la marca «Texto generado por un modelo de IA (Claude)». Un fallo no la lleva, porque no muestra texto del modelo. Qué dice sobre el AI Act está en [docs/ai-act.md](docs/ai-act.md).
 
 ## Cómo se trabaja
 
@@ -173,7 +202,7 @@ El proyecto usa [delivery-workflow](https://github.com/venturars/delivery-workfl
 ## Límites
 
 - Las pausas aleatorias evitan un ritmo de intervalos fijos, pero no se oculta la automatización ante LinkedIn.
-- El perfil, los criterios y los resultados se quedan en tu ordenador, fuera de git. Solo el texto del perfil y el título y la descripción de las ofertas guardadas salen hacia la API de IA configurada.
-- No hay comando ni interfaz para marcar ofertas como `rechazado` o `aplicado`, ni para borrar: se usan desde Python. La lista diaria se lanza desde el notebook.
+- El perfil, los criterios y los resultados se quedan en tu ordenador, fuera de git. Hacia la API de IA configurada salen el texto del perfil y el título y la descripción de las ofertas guardadas, para los embeddings. Hacia Anthropic salen la pregunta del chat y los datos de las ofertas mostradas que lista [Qué sale de tu ordenador en el chat](#qué-sale-de-tu-ordenador-en-el-chat).
+- No hay comando ni interfaz para marcar ofertas como `rechazado` o `aplicado`, ni para borrar: se usan desde Python. La lista diaria y el chat de ofertas se lanzan desde sus notebooks. Las respuestas del chat las genera un modelo y pueden equivocarse: comprueba la oferta en su URL.
 
 La organización del código está en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

@@ -1,0 +1,168 @@
+"""SqliteOfferCatalog con SQLite real bajo `tmp_path`."""
+
+import dataclasses
+import sqlite3
+from datetime import UTC, datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+from job_helper.application.offer_catalog import OfferCatalogError
+from job_helper.domain.cataloged_offer import CatalogedOffer
+from job_helper.domain.job_offer import AnnualSalary
+from job_helper.domain.modality import Modality
+from job_helper.domain.scoring import Subscores
+from job_helper.infrastructure.storage.sqlite_offer_catalog import (
+    CATALOG_FILE_NAME,
+    SqliteOfferCatalog,
+)
+
+NOW = datetime(2026, 6, 1, 10, 0, tzinfo=UTC)
+DEFAULT_SALARY = AnnualSalary(minimum=40000, maximum=50000)
+SUBSCORES = Subscores(
+    stack_fit=80,
+    seniority=70,
+    modality_and_location=100,
+    salary=50,
+    company_trust=60,
+    company_size=40,
+)
+
+
+def make_offer(
+    linkedin_id: str = "1",
+    *,
+    saved_at: datetime = NOW,
+    title: str = "Python Developer",
+    salary: AnnualSalary | None = DEFAULT_SALARY,
+    description: str | None = "Trabajo con Python y SQL.",
+) -> CatalogedOffer:
+    return CatalogedOffer(
+        linkedin_id=linkedin_id,
+        title=title,
+        company="Acme",
+        url=f"https://example.com/jobs/{linkedin_id}",
+        modality=Modality.REMOTE,
+        salary=salary,
+        description=description,
+        subscores=SUBSCORES,
+        total=77,
+        saved_at=saved_at,
+    )
+
+
+def test_persists_and_replaces_by_id(tmp_path: Path) -> None:
+    catalog = SqliteOfferCatalog(tmp_path)
+    original = make_offer("1")
+
+    catalog.save(original)
+
+    assert SqliteOfferCatalog(tmp_path).list_offers() == (original,)
+
+    replacement = make_offer("1", title="Senior Python Developer", salary=None)
+    catalog.save(replacement)
+    catalog.save(make_offer("2", description=None))
+
+    stored = {o.linkedin_id: o for o in catalog.list_offers()}
+    assert set(stored) == {"1", "2"}
+    assert stored["1"] == replacement
+    assert stored["1"].salary is None
+    assert stored["2"].description is None
+
+
+def test_round_trip_keeps_partial_salary_and_utc_dates(tmp_path: Path) -> None:
+    catalog = SqliteOfferCatalog(tmp_path)
+    madrid = timezone(timedelta(hours=2))
+    offer = make_offer(
+        salary=AnnualSalary(minimum=None, maximum=60000),
+        saved_at=datetime(2026, 6, 1, 12, 0, tzinfo=madrid),
+    )
+
+    catalog.save(offer)
+
+    (stored,) = catalog.list_offers()
+    assert stored.salary == AnnualSalary(minimum=None, maximum=60000)
+    assert stored.saved_at == offer.saved_at
+    assert stored.saved_at.utcoffset() == timedelta(0)
+
+
+def test_catalog_has_no_hiring_contact(tmp_path: Path) -> None:
+    catalog = SqliteOfferCatalog(tmp_path)
+    catalog.save(make_offer())
+
+    assert "hiring_contact" not in {f.name for f in dataclasses.fields(CatalogedOffer)}
+    with sqlite3.connect(tmp_path / CATALOG_FILE_NAME) as conn:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(offers)")}
+    assert not any("contact" in column for column in columns)
+
+
+def test_read_and_suppress_without_file_do_not_create_it(tmp_path: Path) -> None:
+    data_dir = tmp_path / "data"
+    catalog = SqliteOfferCatalog(data_dir)
+
+    assert catalog.list_offers() == ()
+    assert catalog.suppress_before(NOW) == 0
+
+    assert not data_dir.exists()
+
+
+def test_save_creates_missing_data_dir_and_file(tmp_path: Path) -> None:
+    data_dir = tmp_path / "data"
+
+    SqliteOfferCatalog(data_dir).save(make_offer())
+
+    assert (data_dir / CATALOG_FILE_NAME).is_file()
+
+
+def test_suppress_before_is_idempotent(tmp_path: Path) -> None:
+    catalog = SqliteOfferCatalog(tmp_path)
+    cutoff = NOW - timedelta(days=10)
+    catalog.save(make_offer("old", saved_at=cutoff - timedelta(days=1)))
+    catalog.save(make_offer("edge", saved_at=cutoff))
+    catalog.save(make_offer("new", saved_at=cutoff + timedelta(days=1)))
+
+    assert catalog.suppress_before(cutoff) == 1
+    assert catalog.suppress_before(cutoff) == 0
+
+    assert {o.linkedin_id for o in catalog.list_offers()} == {"edge", "new"}
+
+
+def corrupt(data_dir: Path) -> Path:
+    path = data_dir / CATALOG_FILE_NAME
+    path.write_bytes(b"esto no es una base de datos sqlite" * 100)
+    return path
+
+
+@pytest.mark.parametrize("operation", ["save", "list_offers", "suppress_before"])
+def test_corrupt_file_raises_safe_catalog_error(tmp_path: Path, operation: str) -> None:
+    path = corrupt(tmp_path)
+    catalog = SqliteOfferCatalog(tmp_path)
+    calls = {
+        "save": lambda: catalog.save(make_offer()),
+        "list_offers": catalog.list_offers,
+        "suppress_before": lambda: catalog.suppress_before(NOW),
+    }
+
+    with pytest.raises(OfferCatalogError) as info:
+        calls[operation]()
+
+    message = str(info.value)
+    assert message
+    assert str(tmp_path) not in message
+    assert path.name not in message
+    assert "sqlite" not in message.lower()
+    assert info.value.__cause__ is None
+    assert info.value.__suppress_context__ is True
+
+
+def test_unreadable_rows_raise_safe_catalog_error(tmp_path: Path) -> None:
+    catalog = SqliteOfferCatalog(tmp_path)
+    catalog.save(make_offer())
+    with sqlite3.connect(tmp_path / CATALOG_FILE_NAME) as conn:
+        conn.execute("UPDATE offers SET modality = 'secreto-raro'")
+
+    with pytest.raises(OfferCatalogError) as info:
+        catalog.list_offers()
+
+    assert "secreto-raro" not in str(info.value)
+    assert info.value.__cause__ is None

@@ -14,3 +14,8 @@ def is_blocked(saved_at: datetime, now: datetime) -> bool:
 def is_suppressible(saved_at: datetime, now: datetime) -> bool:
     """Se suprime cuando pasan más de 5 años (1825 días) de bloqueo."""
     return now - saved_at > BLOCK_AFTER + SUPPRESS_AFTER_BLOCK
+
+
+def suppression_cutoff(now: datetime) -> datetime:
+    """Fecha anterior a la cual se suprime: `now` menos bloqueo y supresión."""
+    return now - (BLOCK_AFTER + SUPPRESS_AFTER_BLOCK)

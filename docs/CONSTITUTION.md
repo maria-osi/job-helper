@@ -6,14 +6,14 @@ Recibir cada día, solo para mí, las 5 ofertas de LinkedIn que mejor encajan co
 
 ## Alcance
 
-- **Dentro:** leer LinkedIn en solo lectura con pausas humanas; puntuar las ofertas de forma determinista con mi perfil y mis criterios locales; recordar el estado de cada oferta; guardar una memoria semántica local; mostrar el resultado en un notebook.
+- **Dentro:** leer LinkedIn en solo lectura con pausas humanas; puntuar las ofertas de forma determinista con mi perfil y mis criterios locales; recordar el estado de cada oferta; guardar una memoria semántica local y un catálogo local de las ofertas puntuadas; responder en un notebook a preguntas sobre ese catálogo con un modelo de lenguaje (Claude); mostrar el resultado en notebooks.
 - **Fuera:** iniciar sesión de forma automática; escribir en LinkedIn (mensajes, conexiones, candidaturas); uso multiusuario; ocultar la automatización ante LinkedIn.
 
 ## Principios
 
 - Solo lectura en LinkedIn.
 - El freno de emergencia nunca se desbloquea solo: lo borra la persona a mano.
-- El perfil, los criterios y los datos se quedan en local y fuera de git. La única salida es a la API de IA configurada, que recibe el texto del perfil y el título y la descripción de cada oferta guardada, solo para calcular embeddings.
+- El perfil, los criterios y los datos se quedan en local y fuera de git. Solo salen datos hacia dos APIs externas: la API de IA configurada, que recibe el texto del perfil y el título y la descripción de cada oferta guardada solo para calcular embeddings, y la API de Anthropic (Claude), que recibe la pregunta del chat, por oferta mostrada, ID, título, empresa, modalidad, salario, total y subpuntuaciones, y los hechos del resumen (se calculan sobre todas las coincidencias), nunca descripciones, URL, `hiring_contact` ni el perfil.
 - Ningún secreto ni dato personal aparece en logs ni en mensajes de error.
 - El dominio no hace entrada ni salida.
 - Los tests no usan red, LinkedIn ni servicios reales.

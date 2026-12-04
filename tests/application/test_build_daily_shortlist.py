@@ -7,10 +7,12 @@ from pathlib import Path
 import pytest
 
 from job_helper.application.build_daily_shortlist import Run, build_daily_shortlist
+from job_helper.application.offer_catalog import OfferCatalogError
 from job_helper.application.offer_source import CollectionResult
 from job_helper.application.run_brake import RunBrake
 from job_helper.application.run_log import RunRecord
 from job_helper.application.semantic_memory import MemorizedOffer, SemanticMemoryError
+from job_helper.domain.cataloged_offer import CatalogedOffer
 from job_helper.domain.criteria import Criteria
 from job_helper.domain.errors import RiskDetectedError, RunBlockedError
 from job_helper.domain.job_offer import AnnualSalary, JobOffer
@@ -31,6 +33,7 @@ BUDGET = VolumeBudget(
 )
 # Con estos datos el total es 38 (salario 50000), 30 (43000) o 23 (36000).
 HIGH, MID, LOW = 50000, 43000, 36000
+SAVED_AT = datetime(2030, 1, 1, tzinfo=UTC)
 
 
 def offer(linkedin_id: str, value: int) -> JobOffer:
@@ -71,6 +74,7 @@ class Recorder:
         self.calls: list[tuple[str, str]] = []
         self.known: frozenset[str] = frozenset()
         self.fail_on = fail_on
+        self.catalog: list[CatalogedOffer] = []
 
     def load_known_ids(self) -> frozenset[str]:
         return self.known
@@ -87,6 +91,17 @@ class Recorder:
 
     def save_offer(self, offer: MemorizedOffer) -> None:
         self._record("offer", offer.linkedin_id)
+
+    def save(self, offer: CatalogedOffer) -> None:
+        if f"catalog:{offer.linkedin_id}" in self.fail_on:
+            raise OfferCatalogError("fallo")
+        self.catalog.append(offer)
+
+    def list_offers(self) -> tuple[CatalogedOffer, ...]:
+        return tuple(self.catalog)
+
+    def suppress_before(self, cutoff: datetime) -> int:
+        return 0
 
     def _record(self, kind: str, key: str) -> None:
         if f"{kind}:{key}" in self.fail_on:
@@ -143,6 +158,8 @@ class Setup:
             profile_source=FixedProfile(),
             state=self.recorder,
             memory=self.recorder,
+            catalog=self.recorder,
+            clock=lambda: SAVED_AT,
             new_run=lambda: Run(brake=brake, source=self.source),
         )
 
@@ -247,3 +264,25 @@ def _shortlist(
     fail_on: tuple[str, ...] = (),
 ) -> Setup:
     return Setup(offers, blocked=blocked, error=error, fail_on=fail_on)
+
+
+def test_saves_every_scored_offer_in_catalog() -> None:
+    setup = _shortlist([offer("1", HIGH), offer("2", LOW)])
+
+    result = setup.execute()
+
+    saved = {o.linkedin_id: o for o in setup.recorder.catalog}
+    assert set(saved) == {"1", "2"}
+    assert saved["1"].total == result[0].total
+    assert saved["1"].subscores == result[0].subscores
+    assert saved["1"].saved_at == SAVED_AT
+    assert saved["1"].url == "https://www.linkedin.com/jobs/view/1"
+
+
+def test_catalog_failure_propagates_and_does_not_mark_visto() -> None:
+    setup = _shortlist([offer("1", HIGH)], fail_on=("catalog:1",))
+
+    with pytest.raises(OfferCatalogError):
+        setup.execute()
+
+    assert ("mark-visto", "1") not in setup.recorder.calls
