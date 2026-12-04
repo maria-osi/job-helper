@@ -116,7 +116,7 @@ La recolección lee de cada oferta el nombre y el cargo de las personas reclutad
 
 `build_daily_shortlist_service` (en `job_helper.bootstrap`) monta el caso de uso `build_daily_shortlist`. Lee `profile.md` y `criteria.yaml`, recoge ofertas, descarta las que ya conoce por su estado (`visto`, `rechazado` o `aplicado`), las puntúa de 0 a 100 con reglas fijas, sin modelo ni azar, y devuelve como máximo cinco con su total, sus seis subpuntuaciones y sus señales de confianza. Una lista vacía no es un error. Recibe la página de Chrome ya abierta, las rutas, `data_dir` y los ajustes de IA: no lee `.env` ni el entorno, y quien lo llama abre y cierra Chrome.
 
-La memoria semántica guarda en Mem0 el perfil (reemplaza la copia anterior) y, de cada oferta de la lista, su ID, título, empresa, URL, descripción, total y la fecha `saved_at`. Después marca `visto` esas ofertas. Mem0 se llama sin inferencia: no extrae hechos y la lista no lee la memoria de ofertas.
+La memoria semántica guarda en Mem0 el perfil (reemplaza la copia anterior) y, de cada oferta puntuada (haya o no entrado en la lista), su ID, título, empresa, URL, descripción, total y la fecha `saved_at`. Después marca `visto` cada una. Mem0 se llama sin inferencia: no extrae hechos y la lista no lee la memoria de ofertas.
 
 ### Qué sale de tu ordenador
 

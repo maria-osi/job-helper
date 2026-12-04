@@ -55,7 +55,7 @@ def build_daily_shortlist(
         )
 
         memory.save_profile(profile)
-        for item in shortlist:
+        for item in scored:
             offer = item.offer
             memory.save_offer(
                 MemorizedOffer(

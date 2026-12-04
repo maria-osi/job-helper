@@ -57,7 +57,7 @@ Todas son del módulo `job_helper`.
 | `extract_cards` | Extrae las tarjetas mínimas de una página de resultados, sin depender de clases CSS | Dominio |
 | `extract_offer_detail` | Extrae descripción, contacto, señales de confianza y tamaño de empresa del detalle (`OfferDetail`) | Dominio |
 | `cap_limits` | Acota `Limits` a los topes duros de 3 búsquedas, 30 ofertas y 3 perfiles; un valor negativo vale 0 | Dominio |
-| `build_daily_shortlist` | Caso de uso: recoge, puntúa y devuelve hasta cinco ofertas nuevas; guarda perfil y ofertas en la memoria y las marca `visto` | Aplicación |
+| `build_daily_shortlist` | Caso de uso: recoge, puntúa y devuelve hasta cinco ofertas nuevas; guarda el perfil y cada oferta puntuada en la memoria y las marca `visto` | Aplicación |
 | `build_purge_old_offers` | Caso de uso de borrado manual: suprime las ofertas con más de 30 días y 5 años de bloqueo y devuelve cuántas | Aplicación |
 | `score_offer` | Puntúa una oferta de 0 a 100 con la rúbrica, sin modelo ni azar | Dominio |
 | `OfferStateStore` | Puerto del estado de cada oferta: `load_known_ids`, `mark_state`, `mark_rejected`, `mark_applied` | Aplicación |

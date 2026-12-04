@@ -20,7 +20,7 @@ Fuente: docs/CONSTITUTION.md, sección «Datos personales»
 - **Datos de la ejecución:** el estado de cada oferta (visto, rechazado, aplicado) con su fecha, el log de ejecuciones y, en caso de bloqueo, el fichero de bloqueo. El log guarda URLs sin consulta ni fragmento y con la ruta reducida por lista blanca.
 - **Fin:** producir cada día una lista de hasta cinco ofertas que encajan con el perfil, sin repetir las ya vistas.
 - **Sistemas:** Chrome local con un perfil dedicado; ficheros en `data/`; SQLite local para el estado; Qdrant local en `127.0.0.1:6334` con datos en `data/mem0-qdrant` y Mem0 para la memoria semántica (issue #13); la API de OpenCode, externa, para los embeddings.
-- **Qué sale de la máquina:** solo el texto del perfil y el título y la descripción de cada oferta guardada, hacia la API de OpenCode y sus subencargados (por ejemplo OpenAI). La API solo calcula embeddings: Mem0 se llama sin inferencia y no extrae hechos. La memoria guarda además ID, empresa, URL, total y `saved_at` de las ofertas de la lista, solo en local.
+- **Qué sale de la máquina:** solo el texto del perfil y el título y la descripción de cada oferta guardada, hacia la API de OpenCode y sus subencargados (por ejemplo OpenAI). La API solo calcula embeddings: Mem0 se llama sin inferencia y no extrae hechos. La memoria guarda además ID, empresa, URL, total y `saved_at` de cada oferta puntuada, solo en local.
 
 Fuente: README.md; docs/CONSTITUTION.md; entrevista (2026-12-04), issues #11 a #14
 

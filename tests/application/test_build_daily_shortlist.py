@@ -177,7 +177,11 @@ def test_empty_shortlist_writes_log() -> None:
 
     assert setup.execute() == ()
     assert len(setup.log.records) == 1
-    assert setup.recorder.calls == [("profile", "")]
+    assert setup.recorder.calls == [
+        ("profile", ""),
+        ("offer", "1"),
+        ("mark-visto", "1"),
+    ]
 
 
 def test_blocked_run_does_not_collect() -> None:
