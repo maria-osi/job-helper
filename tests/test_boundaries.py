@@ -45,6 +45,9 @@ OUTSIDE_SOURCES = [
     m for m in [*PACKAGE_MODULES, *NEW_MODULES] if not inside(m, SOURCES)
 ]
 OUTSIDE_AI = [m for m in [*PACKAGE_MODULES, *NEW_MODULES] if not inside(m, AI)]
+OUTSIDE_STORAGE = [
+    m for m in [*PACKAGE_MODULES, *NEW_MODULES] if not inside(m, STORAGE)
+]
 
 
 def module_file(project: Path, module: str) -> Path:
@@ -142,6 +145,28 @@ def test_ai_libraries_inside_ai_are_allowed(
     project: Path, module: str, library: str
 ) -> None:
     append_import(project, module, f"import {library}")
+    if module not in PACKAGE_MODULES:
+        append_import(project, "job_helper.composition", f"import {module}")
+    result = lint(project)
+    assert result.returncode == 0, result.stdout
+
+
+@pytest.mark.parametrize("module", OUTSIDE_STORAGE)
+def test_yaml_outside_storage_is_rejected(project: Path, module: str) -> None:
+    append_import(project, module, "import yaml")
+    assert_rejected(lint(project), module, "yaml")
+
+
+@pytest.mark.parametrize(
+    "module",
+    [
+        *(m for m in PACKAGE_MODULES if inside(m, STORAGE)),
+        f"{STORAGE}.nuevo",
+        f"{STORAGE}.nuevo_paquete.nuevo",
+    ],
+)
+def test_yaml_inside_storage_is_allowed(project: Path, module: str) -> None:
+    append_import(project, module, "import yaml")
     if module not in PACKAGE_MODULES:
         append_import(project, "job_helper.composition", f"import {module}")
     result = lint(project)
