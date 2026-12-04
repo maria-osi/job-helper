@@ -2,7 +2,7 @@
 
 Ayuda para mi búsqueda de trabajo: una lista diaria con las 5 ofertas de LinkedIn que mejor encajan con mi perfil.
 
-**Estado:** el dominio modela la oferta de LinkedIn, los criterios, el filtro de exclusión, la deduplicación por ID de LinkedIn y el presupuesto de volumen. La infraestructura lee `criteria.yaml` y lo entrega como `Criteria`. Aplicación y presentación siguen sin construir, y las fuentes de ofertas y el modelo de puntuación tampoco existen, así que el proyecto todavía no obtiene ni puntúa ofertas.
+**Estado:** el dominio modela la oferta de LinkedIn, los criterios, el filtro de exclusión, la deduplicación por ID de LinkedIn, el presupuesto de volumen y el ritmo humano. `HumanPacer` (`src/job_helper/domain/human_pacer.py`) calcula la espera inicial, el hueco entre pasos y el tiempo de lectura de un texto. Usa el `random.Random` que recibe y no espera. La infraestructura lee `criteria.yaml` y lo entrega como `Criteria`, y `pause(seconds)` (`src/job_helper/infrastructure/browser/pause.py`) hace la espera real. El ritmo humano todavía no está cableado a ningún flujo. Aplicación y presentación siguen sin construir, y las fuentes de ofertas y el modelo de puntuación tampoco existen, así que el proyecto todavía no obtiene ni puntúa ofertas.
 
 ## Puesta en marcha
 
@@ -56,7 +56,7 @@ El proyecto usa [delivery-workflow](https://github.com/venturars/delivery-workfl
 
 ## Límites
 
-- No se simula comportamiento humano ni se oculta la automatización ante LinkedIn.
+- Las pausas aleatorias evitan un ritmo de intervalos fijos, pero no se oculta la automatización ante LinkedIn.
 - El perfil, los criterios y los resultados se quedan en tu ordenador, fuera de git.
 
 La organización del código está en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

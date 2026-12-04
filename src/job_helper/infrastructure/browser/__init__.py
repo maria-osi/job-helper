@@ -1,0 +1,1 @@
+"""Pausas reales del navegador."""

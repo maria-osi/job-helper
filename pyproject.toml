@@ -53,6 +53,7 @@ modules = [
     "job_helper.infrastructure.sources",
     "job_helper.infrastructure.ai",
     "job_helper.infrastructure.storage",
+    "job_helper.infrastructure.browser",
 ]
 
 [[tool.importlinter.contracts]]
