@@ -1,0 +1,87 @@
+# Búsquedas que se lanzan en cada ejecución.
+searches:
+  # Puestos que se buscan.
+  - roles: ["desarrollador backend"]
+    # Ubicaciones de la búsqueda.
+    locations: ["Madrid"]
+    # Modalidad de la búsqueda; remote es el valor por defecto.
+    modality: remote
+    # Antigüedad máxima de la oferta: f_TPR=r86400 son 24 horas.
+    posted_within: "f_TPR=r86400"
+# Límites por ejecución.
+limits:
+  # Número máximo de búsquedas por ejecución.
+  max_searches: 3
+  # Número máximo de ofertas abiertas por ejecución.
+  max_offers_opened: 30
+  # Número máximo de perfiles visitados por ejecución.
+  max_profiles_visited: 3
+  # Puntuación mínima, sobre 100, para que una oferta entre en la lista.
+  fit_threshold: 70
+# Preferencias que puntúan la oferta.
+preferences:
+  # Ubicaciones preferidas.
+  locations: ["Madrid"]
+  # Franja salarial en euros al año: el mínimo que se acepta y el deseado.
+  salary:
+    # Salario mínimo que se acepta.
+    minimum: 36000
+    # Salario deseado.
+    desired: 50000
+  # Modalidad preferida.
+  modality: remote
+  # Tamaño de empresa en rangos de empleados, con minimum y maximum.
+  company_size:
+    - { minimum: 11, maximum: 50 }
+    - { minimum: 51, maximum: 200 }
+  # Señales de confianza en la empresa que la persona valora; los mismos identificadores que rules.company_trust_signals.
+  company_trust_signals:
+    - verified_page
+    - employee_count
+    - company_age
+    - recruitment_agency_or_consultancy
+    - repost
+# Exclusiones: criterios que la oferta no puede cumplir.
+# Una coincidencia descarta la oferta antes de llegar al modelo.
+exclusions:
+  # Palabras que descartan la oferta si están en el título.
+  title_words: ["prácticas"]
+  # Palabras que descartan la oferta si están en la descripción.
+  description_words: ["sin remunerar"]
+  # Tecnologías que descartan la oferta.
+  technologies: ["cobol"]
+  # Idiomas exigidos que descartan la oferta.
+  required_languages: ["alemán"]
+  # Niveles de seniority que descartan la oferta.
+  seniority: ["director"]
+  # Empresas que descartan la oferta.
+  companies: ["Ejemplo Selección S.A."]
+  # Sectores que descartan la oferta.
+  sectors: ["juego de azar"]
+  # Tipos de contrato que descartan la oferta.
+  contract_types: ["autónomo"]
+# Rúbrica con la que el modelo puntúa la oferta; los pesos suman 100.
+rubric:
+  # Encaje del stack con el perfil.
+  stack_fit: 30
+  # Encaje del nivel de seniority.
+  seniority: 15
+  # Encaje de la modalidad y la ubicación.
+  modality_and_location: 15
+  # Encaje del salario con la franja.
+  salary: 15
+  # Confianza en la empresa.
+  company_trust: 15
+  # Encaje del tamaño de la empresa.
+  company_size: 10
+# Reglas de la puntuación.
+rules:
+  # Si la oferta no publica salario, ese criterio no penaliza.
+  missing_salary_does_not_penalize: true
+  # La confianza en la empresa solo usa señales visibles en LinkedIn: página verificada, número de empleados, antigüedad de la empresa, agencia de selección o consultora y republicación.
+  company_trust_signals:
+    - verified_page
+    - employee_count
+    - company_age
+    - recruitment_agency_or_consultancy
+    - repost
