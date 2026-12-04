@@ -1,0 +1,249 @@
+"""Lista diaria con dobles: umbral, orden, estado, orden de guardado y freno."""
+
+import dataclasses
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from job_helper.application.build_daily_shortlist import Run, build_daily_shortlist
+from job_helper.application.offer_source import CollectionResult
+from job_helper.application.run_brake import RunBrake
+from job_helper.application.run_log import RunRecord
+from job_helper.application.semantic_memory import MemorizedOffer, SemanticMemoryError
+from job_helper.domain.criteria import Criteria
+from job_helper.domain.errors import RiskDetectedError, RunBlockedError
+from job_helper.domain.job_offer import AnnualSalary, JobOffer
+from job_helper.domain.modality import Modality
+from job_helper.domain.offer_state import OfferState
+from job_helper.domain.risk import RiskSignal
+from job_helper.domain.volume_budget import VolumeBudget
+from job_helper.infrastructure.storage.criteria_file import find_criteria
+
+EXAMPLE = Path(__file__).resolve().parents[2] / "criteria.example.yaml"
+BUDGET = VolumeBudget(
+    searches=1,
+    offers_opened=1,
+    profiles_visited=0,
+    max_searches=3,
+    max_offers_opened=30,
+    max_profiles_visited=3,
+)
+# Con estos datos el total es 38 (salario 50000), 30 (43000) o 23 (36000).
+HIGH, MID, LOW = 50000, 43000, 36000
+
+
+def offer(linkedin_id: str, value: int) -> JobOffer:
+    return JobOffer(
+        linkedin_id=linkedin_id,
+        title="Desarrollador backend",
+        company="Acme",
+        modality=Modality.REMOTE,
+        url=f"https://www.linkedin.com/jobs/view/{linkedin_id}",
+        location="Madrid",
+        salary=AnnualSalary(minimum=value, maximum=value),
+    )
+
+
+class FakeBlock:
+    def __init__(self, blocked: bool = False) -> None:
+        self.blocked = blocked
+
+    def is_blocked(self) -> bool:
+        return self.blocked
+
+    def block(self, signal: RiskSignal, at: datetime) -> None:
+        pass
+
+
+class FakeLog:
+    def __init__(self) -> None:
+        self.records: list[RunRecord] = []
+
+    def append(self, record: RunRecord) -> None:
+        self.records.append(record)
+
+
+class Recorder:
+    """Memoria y estado en un único registro de llamadas, para ver el orden."""
+
+    def __init__(self, fail_on: tuple[str, ...] = ()) -> None:
+        self.calls: list[tuple[str, str]] = []
+        self.known: frozenset[str] = frozenset()
+        self.fail_on = fail_on
+
+    def load_known_ids(self) -> frozenset[str]:
+        return self.known
+
+    def mark_state(self, linkedin_id: str, state: OfferState) -> None:
+        self.calls.append((f"mark-{state.value}", linkedin_id))
+
+    def mark_rejected(self, linkedin_id: str) -> None: ...
+
+    def mark_applied(self, linkedin_id: str) -> None: ...
+
+    def save_profile(self, text: str) -> None:
+        self._record("profile", "")
+
+    def save_offer(self, offer: MemorizedOffer) -> None:
+        self._record("offer", offer.linkedin_id)
+
+    def _record(self, kind: str, key: str) -> None:
+        if f"{kind}:{key}" in self.fail_on:
+            raise SemanticMemoryError("fallo")
+        self.calls.append((kind, key))
+
+
+class FakeSource:
+    def __init__(self, offers: list[JobOffer], error: Exception | None = None) -> None:
+        self.offers = offers
+        self.error = error
+        self.collected = False
+        self.seen: frozenset[str] = frozenset()
+
+    def collect(self, criteria: Criteria, seen_ids: frozenset[str]) -> CollectionResult:
+        self.collected = True
+        self.seen = seen_ids
+        if self.error:
+            raise self.error
+        return CollectionResult(offers=tuple(self.offers), budget=BUDGET)
+
+
+class FixedCriteria:
+    def __init__(self, criteria: Criteria) -> None:
+        self.criteria = criteria
+
+    def read(self) -> Criteria:
+        return self.criteria
+
+
+class FixedProfile:
+    def read(self) -> str:
+        return "## Dominado\nPython\n"
+
+
+class Setup:
+    def __init__(
+        self,
+        offers: list[JobOffer],
+        *,
+        blocked: bool = False,
+        error: Exception | None = None,
+        fail_on: tuple[str, ...] = (),
+    ) -> None:
+        base = find_criteria(EXAMPLE)
+        limits = dataclasses.replace(base.limits, fit_threshold=30)
+        criteria = dataclasses.replace(base, limits=limits)
+        self.log = FakeLog()
+        self.recorder = Recorder(fail_on)
+        self.source = FakeSource(offers, error)
+        brake = RunBrake(FakeBlock(blocked), self.log, lambda: datetime.now(UTC))
+        self.execute = build_daily_shortlist(
+            criteria_source=FixedCriteria(criteria),
+            profile_source=FixedProfile(),
+            state=self.recorder,
+            memory=self.recorder,
+            new_run=lambda: Run(brake=brake, source=self.source),
+        )
+
+
+def test_threshold_limit_order_and_ties() -> None:
+    offers = [
+        offer(str(i), v)
+        for i, v in enumerate([MID, HIGH, HIGH, MID, HIGH, HIGH, HIGH, HIGH, LOW], 1)
+    ]
+    setup = _shortlist(offers)
+
+    result = setup.execute()
+
+    assert [s.offer.linkedin_id for s in result] == ["2", "3", "5", "6", "7"]
+    assert {s.total for s in result} == {38}
+    ordered = _shortlist([offer("1", MID), offer("2", HIGH)]).execute()
+    assert [s.offer.linkedin_id for s in ordered] == ["2", "1"]
+
+
+def test_excludes_known_ids() -> None:
+    setup = _shortlist([offer("1", HIGH), offer("2", HIGH)])
+    setup.recorder.known = frozenset({"2"})
+
+    result = setup.execute()
+
+    assert [s.offer.linkedin_id for s in result] == ["1"]
+    assert setup.source.seen == frozenset({"2"})
+
+
+def test_empty_shortlist_writes_log() -> None:
+    setup = _shortlist([offer("1", LOW)])
+
+    assert setup.execute() == ()
+    assert len(setup.log.records) == 1
+    assert setup.recorder.calls == [
+        ("profile", ""),
+        ("offer", "1"),
+        ("mark-visto", "1"),
+    ]
+
+
+def test_blocked_run_does_not_collect() -> None:
+    setup = _shortlist([offer("1", HIGH)], blocked=True)
+
+    with pytest.raises(RunBlockedError):
+        setup.execute()
+
+    assert not setup.source.collected
+    assert setup.recorder.calls == []
+
+
+def test_risk_error_propagates() -> None:
+    setup = _shortlist([], error=RiskDetectedError(RiskSignal.CAPTCHA))
+
+    with pytest.raises(RiskDetectedError):
+        setup.execute()
+
+    assert setup.recorder.calls == []
+
+
+def test_profile_failure_marks_nothing() -> None:
+    setup = _shortlist([offer("1", HIGH)], fail_on=("profile:",))
+
+    with pytest.raises(SemanticMemoryError):
+        setup.execute()
+
+    assert setup.recorder.calls == []
+
+
+def test_second_offer_failure_marks_only_confirmed() -> None:
+    setup = _shortlist([offer("1", HIGH), offer("2", HIGH)], fail_on=("offer:2",))
+
+    with pytest.raises(SemanticMemoryError):
+        setup.execute()
+
+    assert setup.recorder.calls == [
+        ("profile", ""),
+        ("offer", "1"),
+        ("mark-visto", "1"),
+    ]
+
+
+def test_saves_in_order_and_marks_visto() -> None:
+    setup = _shortlist([offer("1", HIGH), offer("2", HIGH)])
+
+    setup.execute()
+
+    assert setup.recorder.calls == [
+        ("profile", ""),
+        ("offer", "1"),
+        ("mark-visto", "1"),
+        ("offer", "2"),
+        ("mark-visto", "2"),
+    ]
+
+
+def _shortlist(
+    offers: list[JobOffer],
+    *,
+    blocked: bool = False,
+    error: Exception | None = None,
+    fail_on: tuple[str, ...] = (),
+) -> Setup:
+    return Setup(offers, blocked=blocked, error=error, fail_on=fail_on)

@@ -136,3 +136,15 @@ def test_criteria_example_search_and_preferences() -> None:
         {"minimum": 11, "maximum": 50},
         {"minimum": 51, "maximum": 200},
     ]
+
+
+def test_env_example_has_names_without_secret_values() -> None:
+    lines = (ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
+    values = dict(
+        line.split("=", 1) for line in lines if line.strip() and line[0] != "#"
+    )
+
+    for name in ("OPENCODE_BASE_URL", "OPENCODE_API_KEY", "OPENCODE_CHAT_MODEL"):
+        assert name in values
+    for name in ("GITHUB_TOKEN", "OPENCODE_API_KEY", "OPENCODE_BASE_URL"):
+        assert values[name] == ""

@@ -7,7 +7,7 @@ Objetivo, alcance y principios: [docs/CONSTITUTION.md](docs/CONSTITUTION.md).
 
 ## Documentos
 
-- [README.md](README.md): qué es el proyecto, cómo ponerlo en marcha, cómo se leen el perfil y los criterios, y sus límites.
+- [README.md](README.md): qué es el proyecto, cómo ponerlo en marcha, cómo se leen el perfil y los criterios, la lista diaria con su memoria semántica, el borrado manual y sus límites.
 - [docs/CONSTITUTION.md](docs/CONSTITUTION.md): para qué sirve el proyecto, qué entra y qué no, qué reglas no se negocian y cómo se tratan los datos personales.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): dónde va cada pieza de código, qué capa puede importar a cuál y cómo se nombran las cosas.
 
@@ -18,6 +18,7 @@ Objetivo, alcance y principios: [docs/CONSTITUTION.md](docs/CONSTITUTION.md).
 - Lint: `uv run ruff check`
 - Formato: `uv run ruff format --check`
 - Fronteras entre capas: `uv run lint-imports`
+- Memoria semántica: Qdrant en `127.0.0.1:6334` con el volumen `data/mem0-qdrant` y las variables `OPENCODE_*` de `.env` (README, «Lista diaria y memoria»).
 - Arranque: no hay todavía; el notebook llegará con la issue #14 (`uv run jupyter lab`).
 
 ## Cómo se trabaja

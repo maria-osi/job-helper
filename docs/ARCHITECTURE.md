@@ -1,24 +1,24 @@
 # Arquitectura
 
-Referencia para ubicar el código. El dominio, el freno de emergencia, la sesión de Chrome, el lector de `criteria.yaml` y la recolección de ofertas de LinkedIn ya tienen código; lo marcado como previsto aún no existe.
+Referencia para ubicar el código. Solo el notebook de la presentación está previsto; el resto existe, aunque `infrastructure/sources/` es un paquete sin código.
 
 ## Mapa de capas
 
 | Rol | Ruta | Notas |
 | --- | --- | --- |
 | Presentación | `notebooks/` | Prevista |
-| Aplicación | `src/job_helper/application/` | Puertos `RunBlockStore`, `RunLogStore`, `BrowserSession`, `BrowserPage` y `OfferSource` (con `CollectionResult`), y `RunBrake`. Los casos de uso están previstos |
-| Dominio | `src/job_helper/domain/` | Oferta, criterios, filtro de exclusión, deduplicación, presupuesto de volumen, ritmo humano, señales de riesgo, saneado de URL, URLs de búsqueda, texto visible, tarjetas, detalle de oferta y errores. Solo biblioteca estándar |
-| Infraestructura | `src/job_helper/infrastructure/` | `browser/` (sesión de Chrome por CDP, espera real y `LinkedInOfferSource`), `storage/` (`criteria.yaml`, bloqueo y log en `data/`). `sources/` y `ai/` están previstos |
+| Aplicación | `src/job_helper/application/` | Casos de uso `build_daily_shortlist` y `build_purge_old_offers`; `RunBrake`; puertos de bloqueo, log, sesión y página de navegador, `OfferSource`, `CriteriaSource`, `ProfileSource`, `OfferStateStore` y `SemanticMemory` |
+| Dominio | `src/job_helper/domain/` | Oferta, criterios, exclusión, puntuación, estado de oferta, plazos de conservación, deduplicación, presupuesto de volumen, ritmo humano, señales de riesgo, URLs, extracción de HTML y errores. Solo biblioteca estándar |
+| Infraestructura | `src/job_helper/infrastructure/` | `browser/` (sesión de Chrome por CDP, espera real y `LinkedInOfferSource`), `storage/` (`criteria.yaml`, `profile.md`, bloqueo y log en `data/`), `ai/` (estado de ofertas en SQLite y memoria con Mem0 y Qdrant). `sources/` existe como paquete sin código |
 | Shared y Platform | Sin carpeta | Se crean cuando haga falta |
-| Raíz de composición | `src/job_helper/composition.py` | Único sitio que crea dependencias concretas; expone `first_login()` |
+| Raíz de composición | `src/job_helper/bootstrap/` | Único sitio que crea dependencias concretas y el único que importa `ai`, `storage` y `browser` a la vez. Expone `build_daily_shortlist_service`, `build_purge_old_offers_service` y `first_login` |
 | Plantillas locales | `profile.example.md` y `criteria.example.yaml`, en la raíz | Fuera de las capas. `profile.md` y `criteria.yaml` no se versionan |
 | Pruebas | `tests/` | Árboles paralelos a `src/` (`domain/`, `application/`, `infrastructure/`) y, en la raíz, los tests de fronteras, de `.gitignore` y de plantillas |
 
 ## Módulos
 
 - Cómo se reconoce un módulo: hay uno solo, `job_helper`.
-- API pública: los casos de uso que entrega `job_helper.composition`.
+- API pública: los casos de uso que entrega `job_helper.bootstrap`.
 
 ## Framework
 
@@ -41,9 +41,9 @@ Funciones fábrica que reciben sus puertos y devuelven `execute`. No se usan cla
 
 Verbos del negocio con los que se nombran casos de uso, métodos, rutas y clientes de API. Antes de nombrar una operación, busca aquí su término; si no está, añádelo.
 
-- Verbos: `find` (leer), `pause` (esperar; solo en infraestructura), `detect` (reconocer una señal), `observe` (registrar una página vista), `connect` (abrir una sesión), `build` (construir un valor a partir de criterios), `extract` (sacar datos del HTML), `cap` (acotar a un tope), `collect` (recoger ofertas de una fuente).
+- Verbos: `find` (leer), `pause` (esperar; solo en infraestructura), `detect` (reconocer una señal), `observe` (registrar una página vista), `connect` (abrir una sesión), `build` (construir un valor o montar un caso de uso), `extract` (sacar datos del HTML), `cap` (acotar a un tope), `collect` (recoger ofertas de una fuente), `score` (puntuar una oferta), `mark` (fijar el estado de una oferta), `purge` (suprimir lo que pasó su plazo).
 
-Ninguna operación tiene todavía caso de uso. Todas son del módulo `job_helper`.
+Todas son del módulo `job_helper`.
 
 | Operación | Qué significa en el negocio | Capa |
 | --- | --- | --- |
@@ -57,13 +57,21 @@ Ninguna operación tiene todavía caso de uso. Todas son del módulo `job_helper
 | `extract_cards` | Extrae las tarjetas mínimas de una página de resultados, sin depender de clases CSS | Dominio |
 | `extract_offer_detail` | Extrae descripción, contacto, señales de confianza y tamaño de empresa del detalle (`OfferDetail`) | Dominio |
 | `cap_limits` | Acota `Limits` a los topes duros de 3 búsquedas, 30 ofertas y 3 perfiles; un valor negativo vale 0 | Dominio |
+| `build_daily_shortlist` | Caso de uso: recoge, puntúa y devuelve hasta cinco ofertas nuevas; guarda el perfil y cada oferta puntuada en la memoria y las marca `visto` | Aplicación |
+| `build_purge_old_offers` | Caso de uso de borrado manual: suprime las ofertas con más de 30 días y 5 años de bloqueo y devuelve cuántas | Aplicación |
+| `score_offer` | Puntúa una oferta de 0 a 100 con la rúbrica, sin modelo ni azar | Dominio |
+| `OfferStateStore` | Puerto del estado de cada oferta: `load_known_ids`, `mark_state`, `mark_rejected`, `mark_applied` | Aplicación |
+| `SemanticMemory` | Puerto de la memoria: guarda el perfil y las ofertas mostradas | Aplicación |
+| `SqliteOfferStateStore` | Implementa `OfferStateStore` sobre `SqliteStore` de LangGraph | Infraestructura (`ai`) |
+| `Mem0SemanticMemory` | Implementa `SemanticMemory` y el borrado con Mem0 y Qdrant, sin inferencia | Infraestructura (`ai`) |
+| `build_daily_shortlist_service`, `build_purge_old_offers_service` | Montan los casos de uso con sus adaptadores | Composición |
 | `OfferSource` | Puerto: `collect` devuelve las ofertas nuevas y el presupuesto final (`CollectionResult`) | Aplicación |
 | `RunBrake` | Frena la ejecución ante una señal y deja el bloqueo y el registro (`start`, `observe`, `finish`) | Aplicación |
 | `LinkedInOfferSource` | Implementa `OfferSource` sobre `BrowserPage`: busca, abre el detalle y consulta el freno en cada página | Infraestructura (`browser`) |
 | `find_criteria` | Lee `criteria.yaml`, lo valida y lo entrega como `Criteria` | Infraestructura (`storage`) |
 | `pause` | Espera el número de segundos que recibe | Infraestructura (`browser`) |
 | `connect` | Abre la sesión de Chrome con el perfil dedicado (`ChromeSession`) y comprueba que sigue iniciada | Infraestructura (`browser`) |
-| `first_login` | Abre Chrome visible para que la persona inicie sesión a mano (`ChromeSession.first_login`; `composition.first_login` lo monta) | Infraestructura (`browser`) y composición |
+| `first_login` | Abre Chrome visible para que la persona inicie sesión a mano (`ChromeSession.first_login`; `bootstrap.first_login` lo monta) | Infraestructura (`browser`) y composición |
 | `close` | Cierra la sesión de Chrome y borra `data/chrome-port` | Infraestructura (`browser`) |
 
 ## Errores de dominio
@@ -78,13 +86,14 @@ Ninguna operación tiene todavía caso de uso. Todas son del módulo `job_helper
 No son `DomainError` ni están en el catálogo. Llevan `reason` y, cuando la hay, la causa original en `__cause__` (`ChromeSessionError` no la tiene con `webdriver_detected` ni `session_missing`), y sus mensajes nunca incluyen valores del fichero, rutas del perfil ni cookies.
 
 - `CriteriaFileError` (`storage/criteria_file.py`): lleva además `path` y `field`. `reason`: `file_not_found`, `file_unreadable`, `yaml_invalid`, `content_invalid`. Un `DomainError` al construir `Criteria` sube sin envolver.
+- `ProfileFileError` (`storage/profile_file.py`), `AiConfigError` (`ai/settings.py`, lleva `field`) y `SemanticMemoryError` (puerto en `application/semantic_memory.py`): sus mensajes nombran la variable o el campo, nunca su valor, y se relanzan sin la causa encadenada (`from None`) para que ninguna traza muestre la clave ni los textos.
 - `ChromeSessionError` (`browser/chrome_session.py`). `reason`: `chrome_not_found`, `process_exited`, `port_unavailable`, `cdp_failed`, `webdriver_detected`, `session_missing`.
 
 ## Verificación de fronteras
 
 - Herramienta: import-linter, con los contratos en `pyproject.toml`.
 - Comando: `uv run lint-imports`.
-- Contratos: capas hacia el dominio; adaptadores independientes entre sí (`sources`, `ai`, `storage` y `browser`); un contrato `forbidden` por biblioteca externa: Playwright solo en `browser/`, PyYAML solo en `storage/` y LangChain y LangGraph solo en `ai/`. Pydantic no tiene contrato: se usa solo en `storage/`.
+- Contratos: capas hacia el dominio; adaptadores independientes entre sí (`sources`, `ai`, `storage` y `browser`); un contrato `forbidden` por biblioteca externa: Playwright solo en `browser/`, PyYAML solo en `storage/` y LangChain, LangGraph, Mem0 y Qdrant solo en `ai/`. Pydantic no tiene contrato: se usa solo en `storage/`.
 - `tests/domain/test_imports.py` completa la regla de biblioteca estándar del dominio. `tests/test_boundaries.py` prueba los contratos de bibliotecas.
 - `time.sleep` solo se llama en `infrastructure/browser/pause.py`.
 
@@ -96,7 +105,10 @@ No son `DomainError` ni están en el catálogo. Llevan `reason` y, cuando la hay
 | 2026-11-30 | R-EST-06 | Las fronteras se comprueban en local | No hay integración continua |
 | 2026-12-04 | R-DOM-01 | El dominio solo importa la biblioteca estándar; lo comprueba `tests/domain/test_imports.py` además de import-linter | import-linter no impide `pydantic` ni `yaml` en el dominio. El test recorre el AST, no detecta importaciones dinámicas y no prueba por sí solo que no haya E/S. Un test aparte comprueba que `human_pacer.py` no importa `time`; el azar entra por el constructor (R-PAR-01) |
 | 2026-12-04 | R-AGT-07 | PyYAML solo en `infrastructure/storage/`; Pydantic valida allí la forma de `criteria.yaml` y sus modelos no salen del paquete | El formato del fichero no se filtra al dominio ni a la aplicación |
-| 2026-12-04 | R-INF-01 | `find_criteria` se publica sin puerto de aplicación | El primer caso de uso que lo necesite define el puerto y `find_criteria` pasa a implementarlo |
+| 2026-12-04 | R-INF-01 | `find_criteria` convive con `FileCriteriaSource`, que implementa el puerto `CriteriaSource` | El caso de uso de la lista diaria definió el puerto; `find_criteria` sigue como función de lectura |
 | 2026-12-04 | R-DOM-01, R-INF-02 | Los modelos Pydantic comprueban la forma; las reglas de negocio las comprueba el dominio al construir `Criteria` | Los rangos y la suma de la rúbrica no se duplican en infraestructura |
 | 2026-12-04 | R-AGT-03 | `RunBrake` es una clase con estado, no una función fábrica | Guarda las páginas y la fase de la ejecución entre `start`, `observe` y `finish` |
 | 2026-12-04 | R-APL-03 | `RunBlockStore` y `RunLogStore` no tienen operación de borrado | Reanudar tras un bloqueo exige que la persona borre `data/run-block` a mano |
+| 2026-12-04 | R-FLU-08 | La raíz de composición es el paquete `bootstrap/`, que recibe la página, las rutas y los ajustes y no lee `.env` ni el entorno | Un montaje por caso de uso; quien llama abre y cierra Chrome |
+| 2026-12-04 | R-INF-01 | El estado de ofertas (SQLite de LangGraph) y la memoria (Mem0 y Qdrant) viven en `infrastructure/ai/` | Mantiene LangChain, LangGraph, Mem0 y Qdrant en un solo paquete |
+| 2026-12-04 | R-APL-03 | El caso de uso solo conoce los puertos `OfferStateStore` y `SemanticMemory`; los plazos de conservación son constantes del dominio | Los plazos no son configurables y no dependen de ningún adaptador |

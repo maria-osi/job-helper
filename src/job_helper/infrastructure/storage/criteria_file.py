@@ -9,6 +9,7 @@ from pathlib import Path
 import yaml
 from pydantic import ValidationError
 
+from job_helper.application.criteria_source import CriteriaSource
 from job_helper.domain.criteria import Criteria
 from job_helper.infrastructure.storage.criteria_schema import CriteriaSchema
 
@@ -113,3 +114,13 @@ def _field_name(location: tuple[int | str, ...]) -> str:
         else:
             name += f".{part}" if name else part
     return name
+
+
+class FileCriteriaSource(CriteriaSource):
+    """Entrega los criterios de `criteria.yaml` con `find_criteria`."""
+
+    def __init__(self, path: str | Path = DEFAULT_CRITERIA_PATH) -> None:
+        self._path = Path(path)
+
+    def read(self) -> Criteria:
+        return find_criteria(self._path)

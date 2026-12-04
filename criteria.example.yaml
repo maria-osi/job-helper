@@ -32,6 +32,8 @@ preferences:
     desired: 50000
   # Modalidad preferida.
   modality: remote
+  # Nivel de seniority que buscas: junior, mid o senior.
+  desired_seniority: mid
   # Tamaño de empresa en rangos de empleados, con minimum y maximum.
   company_size:
     - { minimum: 11, maximum: 50 }

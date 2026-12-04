@@ -53,6 +53,7 @@ def document() -> dict[str, Any]:
             "locations": ["Madrid"],
             "salary": {"minimum": 36000, "desired": 50000},
             "modality": "remote",
+            "desired_seniority": "mid",
             "company_size": [
                 {"minimum": 11, "maximum": 50},
                 {"minimum": 51, "maximum": 200},
@@ -398,3 +399,18 @@ def test_error_keeps_cause(tmp_path: Path, document: dict[str, Any]) -> None:
     assert isinstance(load_error(tmp_path / "ausente.yaml").__cause__, OSError)
     assert isinstance(load_error(broken).__cause__, yaml.YAMLError)
     assert isinstance(load_error(wrong_type).__cause__, ValidationError)
+
+
+def test_desired_seniority_required(tmp_path: Path, document: dict[str, Any]) -> None:
+    del document["preferences"]["desired_seniority"]
+
+    error = load_error(write_document(tmp_path / "c.yaml", document))
+
+    assert error.reason == "content_invalid"
+    assert error.field == "preferences.desired_seniority"
+
+
+def test_example_template_loads_with_desired_seniority() -> None:
+    criteria = find_criteria(EXAMPLE_TEMPLATE)
+
+    assert criteria.preferences.desired_seniority.value == "mid"

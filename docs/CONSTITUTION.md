@@ -13,7 +13,7 @@ Recibir cada día, solo para mí, las 5 ofertas de LinkedIn que mejor encajan co
 
 - Solo lectura en LinkedIn.
 - El freno de emergencia nunca se desbloquea solo: lo borra la persona a mano.
-- El perfil, los criterios y los datos se quedan en local y fuera de git.
+- El perfil, los criterios y los datos se quedan en local y fuera de git. La única salida es a la API de OpenCode, que recibe el texto del perfil y el título y la descripción de cada oferta guardada, solo para calcular embeddings.
 - Ningún secreto ni dato personal aparece en logs ni en mensajes de error.
 - El dominio no hace entrada ni salida.
 - Los tests no usan red, LinkedIn ni servicios reales.
