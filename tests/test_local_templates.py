@@ -26,7 +26,6 @@ EXCLUSION_LISTS = [
     "title_words",
     "description_words",
     "technologies",
-    "required_languages",
     "seniority",
     "companies",
     "sectors",
@@ -98,6 +97,8 @@ def test_criteria_example_matches_contract() -> None:
     assert limits["max_profiles_visited"] == 3
     assert limits["fit_threshold"] == 70
 
+    assert criteria["accepted_languages"] == ["español", "inglés"]
+    assert criteria["exclusions"]["required_languages"] == []
     for name in EXCLUSION_LISTS:
         values = criteria["exclusions"][name]
         assert isinstance(values, list) and values, f"exclusions.{name} está vacía"
@@ -123,7 +124,7 @@ def test_criteria_example_search_and_preferences() -> None:
     search = criteria["searches"][0]
     assert "desarrollador backend" in search["roles"]
     assert "Madrid" in search["locations"]
-    assert search["modality"] == "remote"
+    assert search["modality"] == ["remote", "hybrid"]
     assert search["posted_within"] == "f_TPR=r86400"
 
     preferences = criteria["preferences"]

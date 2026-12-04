@@ -2,6 +2,7 @@
 
 import importlib
 import pkgutil
+import re
 import sys
 import tomllib
 from pathlib import Path
@@ -27,3 +28,15 @@ def test_python_version() -> None:
     assert sys.version_info[:2] == (3, 13)
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
     assert project["requires-python"] == ">=3.13,<3.14"
+
+
+def requirement_names(requirements: list[str]) -> set[str]:
+    return {re.split(r"[<>=!~\[;\s]", r, maxsplit=1)[0].lower() for r in requirements}
+
+
+def test_pyyaml_is_runtime_dependency() -> None:
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    runtime = requirement_names(pyproject["project"]["dependencies"])
+    development = requirement_names(pyproject["dependency-groups"]["dev"])
+    assert "pyyaml" in runtime
+    assert "pyyaml" not in development

@@ -8,6 +8,7 @@ dependencies = [
     "jupyter>=1.1.1",
     "playwright>=1.65.2",
     "pydantic>=2.14.4",
+    "pyyaml>=6.0.4",
 ]
 
 [build-system]
@@ -18,7 +19,6 @@ build-backend = "uv_build"
 dev = [
     "import-linter>=2.17",
     "pytest>=9.2.0",
-    "pyyaml>=6.0.4",
     "ruff>=0.17.6",
 ]
 
@@ -63,6 +63,17 @@ forbidden_modules = ["playwright"]
 ignore_imports = [
     "job_helper.infrastructure.sources -> playwright",
     "job_helper.infrastructure.sources.** -> playwright",
+]
+unmatched_ignore_imports_alerting = "none"
+
+[[tool.importlinter.contracts]]
+name = "PyYAML solo en storage"
+type = "forbidden"
+source_modules = ["job_helper"]
+forbidden_modules = ["yaml"]
+ignore_imports = [
+    "job_helper.infrastructure.storage -> yaml",
+    "job_helper.infrastructure.storage.** -> yaml",
 ]
 unmatched_ignore_imports_alerting = "none"
 

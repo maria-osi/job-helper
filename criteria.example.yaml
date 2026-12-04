@@ -1,11 +1,13 @@
+# Idiomas que la persona acepta en la oferta; el filtro de idioma descarta la oferta que exige otros.
+accepted_languages: ["español", "inglés"]
 # Búsquedas que se lanzan en cada ejecución.
 searches:
   # Puestos que se buscan.
   - roles: ["desarrollador backend"]
     # Ubicaciones de la búsqueda.
     locations: ["Madrid"]
-    # Modalidad de la búsqueda; remote es el valor por defecto.
-    modality: remote
+    # Modalidad de la búsqueda: acepta un valor (remote, hybrid, onsite, unknown) o una lista no vacía de ellos.
+    modality: ["remote", "hybrid"]
     # Antigüedad máxima de la oferta: f_TPR=r86400 son 24 horas.
     posted_within: "f_TPR=r86400"
 # Límites por ejecución.
@@ -50,8 +52,8 @@ exclusions:
   description_words: ["sin remunerar"]
   # Tecnologías que descartan la oferta.
   technologies: ["cobol"]
-  # Idiomas exigidos que descartan la oferta.
-  required_languages: ["alemán"]
+  # Idiomas exigidos que descartan la oferta; vacío porque el filtro de idioma usa accepted_languages.
+  required_languages: []
   # Niveles de seniority que descartan la oferta.
   seniority: ["director"]
   # Empresas que descartan la oferta.

@@ -2,7 +2,7 @@
 
 Ayuda para mi búsqueda de trabajo: una lista diaria con las 5 ofertas de LinkedIn que mejor encajan con mi perfil.
 
-**Estado:** el dominio modela la oferta de LinkedIn, los criterios, el filtro de exclusión, la deduplicación por ID de LinkedIn y el presupuesto de volumen. Aplicación, infraestructura y presentación siguen sin construir, así que el proyecto todavía no obtiene ni puntúa ofertas.
+**Estado:** el dominio modela la oferta de LinkedIn, los criterios, el filtro de exclusión, la deduplicación por ID de LinkedIn y el presupuesto de volumen. La infraestructura lee `criteria.yaml` y lo entrega como `Criteria`. Aplicación y presentación siguen sin construir, y las fuentes de ofertas y el modelo de puntuación tampoco existen, así que el proyecto todavía no obtiene ni puntúa ofertas.
 
 ## Puesta en marcha
 
@@ -36,7 +36,19 @@ cp profile.example.md profile.md
 cp criteria.example.yaml criteria.yaml
 ```
 
-`.gitignore` deja fuera `profile.md` y `criteria.yaml`, así que `git status` no los muestra. Edita siempre las copias, nunca las plantillas. Ningún código lee todavía estos ficheros. Ver también [Límites](#límites).
+`.gitignore` deja fuera `profile.md` y `criteria.yaml`, así que `git status` no los muestra. Edita siempre las copias, nunca las plantillas. Ver también [Límites](#límites).
+
+### Cómo se lee `criteria.yaml`
+
+`find_criteria` (`src/job_helper/infrastructure/storage/criteria_file.py`) lee el fichero en UTF-8 y devuelve un `Criteria` del dominio. Si no recibe ruta, lee `criteria.yaml` en el directorio de trabajo. Todas las claves son obligatorias, no hay valores por defecto y una clave desconocida se rechaza. Un fichero ausente, ilegible o de contenido no válido lanza `CriteriaFileError`, con la ruta y el campo en el mensaje (por ejemplo `searches[0].modality`) y sin valores del fichero. Las reglas del dominio, como que los pesos de la rúbrica sumen 100, fallan con su propio `DomainError`. Ningún código lee todavía `profile.md`.
+
+Claves que fijan el contrato de la plantilla:
+
+- `accepted_languages` (primer nivel, obligatorio): idiomas que la oferta puede exigir sin descartarse. Es la fuente del filtro de idioma.
+- `modality` en cada búsqueda: un valor (`remote`, `hybrid`, `onsite` o `unknown`) o una lista no vacía de ellos. En `preferences`, `modality` sigue siendo un único valor.
+- `exclusions.required_languages`: ya no define los idiomas aceptados. La plantilla lo deja vacío.
+
+Si ya tienes un `criteria.yaml`, añade `accepted_languages` y vacía `exclusions.required_languages`; sin `accepted_languages`, `find_criteria` falla con `content_invalid` y el campo `accepted_languages`.
 
 ## Cómo se trabaja
 
