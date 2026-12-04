@@ -138,7 +138,7 @@ class ChromeSession(BrowserSession):
     def first_login(self) -> None:
         """Abre Chrome visible con el mismo perfil y espera a que se cierre.
 
-        No usa puerto de depuración, no importa Playwright y no toca `data/`.
+        No usa puerto de depuración, no arranca Playwright y no toca `data/`.
         """
         process = self._launch([self._profile_arg()])
         process.wait()
