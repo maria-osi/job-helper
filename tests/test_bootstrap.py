@@ -50,4 +50,4 @@ def test_invalid_settings_fail_before_browser(tmp_path: Path) -> None:
     with pytest.raises(AiConfigError):
         build_purge_old_offers_service(data_dir=tmp_path, ai=invalid)
 
-    assert shortlist.value.field == "OPENCODE_BASE_URL"
+    assert shortlist.value.field == "AI_BASE_URL"

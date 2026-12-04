@@ -16,7 +16,7 @@ apm install --frozen
 cp .env.example .env
 ```
 
-Rellena `GITHUB_TOKEN` en `.env`. `OLLAMA_BASE_URL` y `OLLAMA_MODEL` no hacen falta: el proyecto no usa el modelo local. Las variables `OPENCODE_*` solo hacen falta para la lista diaria y el borrado de ofertas (ver [Lista diaria y memoria](#lista-diaria-y-memoria)). Después ejecuta `/configure-models` en Claude Code.
+Rellena `GITHUB_TOKEN` en `.env`. `OLLAMA_BASE_URL` y `OLLAMA_MODEL` no hacen falta: el proyecto no usa el modelo local. Las variables `AI_*` solo hacen falta para la lista diaria y el borrado de ofertas (ver [Lista diaria y memoria](#lista-diaria-y-memoria)). Después ejecuta `/configure-models` en Claude Code.
 
 ## Comprobaciones
 
@@ -109,7 +109,7 @@ La recolección lee de cada oferta el nombre y el cargo de las personas reclutad
 - **Finalidad:** mostrarme el contacto de las ofertas que decido abrir, dentro de mi búsqueda de empleo.
 - **Base:** interés legítimo en mi búsqueda de empleo (RGPD 6.1.f).
 - **Conservación de `hiring_contact`:** solo vive en memoria durante la ejecución. No se escribe en disco, ni en el log, ni en mensajes de error, y no se envía a ningún servicio.
-- **Descripción de la oferta:** puede nombrar a personas reclutadoras. Se envía a la API de OpenCode para calcular su embedding y se guarda en Qdrant y en el historial de Mem0: 30 días de uso, 5 años bloqueada y después se suprime con el borrado manual (ver [Plazos y borrado manual](#plazos-y-borrado-manual)).
+- **Descripción de la oferta:** puede nombrar a personas reclutadoras. Se envía a la API de IA configurada para calcular su embedding y se guarda en Qdrant y en el historial de Mem0: 30 días de uso, 5 años bloqueada y después se suprime con el borrado manual (ver [Plazos y borrado manual](#plazos-y-borrado-manual)).
 - **Derechos:** de `hiring_contact` no queda copia. Si una descripción guardada te nombra, puedes dirigirte a mí como responsable del repositorio para acceder a ella, rectificarla o que la suprima.
 
 ## Lista diaria y memoria
@@ -120,15 +120,15 @@ La memoria semántica guarda en Mem0 el perfil (reemplaza la copia anterior) y, 
 
 ### Qué sale de tu ordenador
 
-La API de OpenCode solo calcula embeddings (`text-embedding-3-small`) y recibe el texto del perfil y el título y la descripción de cada oferta guardada. No recibe `hiring_contact`, la clave de LinkedIn ni el contenido de `data/`. El proveedor y sus subencargados reciben esos textos. Antes de usar datos reales, confirma el contrato de encargo de tratamiento con OpenCode, sus subencargados y las transferencias internacionales.
+La API de IA configurada solo calcula embeddings (`text-embedding-3-small`) y recibe el texto del perfil y el título y la descripción de cada oferta guardada. No recibe `hiring_contact`, la clave de LinkedIn ni el contenido de `data/`. El proveedor y sus subencargados reciben esos textos. Antes de usar datos reales, confirma el contrato de encargo de tratamiento con el proveedor de la API, sus subencargados y las transferencias internacionales.
 
 ### Variables y Qdrant
 
 | Variable | Uso |
 | --- | --- |
-| `OPENCODE_BASE_URL` | URL `http` o `https` de la API de OpenCode |
-| `OPENCODE_API_KEY` | Clave de la API. Es un secreto: va solo en `.env` |
-| `OPENCODE_CHAT_MODEL` | Modelo de chat que Mem0 exige en su configuración (vacío usa `opencode-go/hy4-flash`). Con Mem0 sin inferencia no se llama |
+| `AI_BASE_URL` | URL `http` o `https` de una API compatible con OpenAI que sirva `text-embedding-3-small` (por ejemplo, la de OpenAI o la de OpenCode) |
+| `AI_API_KEY` | Clave de la API. Es un secreto: va solo en `.env` |
+| `AI_CHAT_MODEL` | Modelo de chat que Mem0 exige en su configuración (vacío usa `gpt-4o-mini`). Con Mem0 sin inferencia no se llama |
 
 Los vectores van a un Qdrant propio en `127.0.0.1:6334`, separado del Qdrant del RAG de documentación. Arráncalo con los datos en `data/mem0-qdrant`:
 
@@ -167,7 +167,7 @@ El proyecto usa [delivery-workflow](https://github.com/venturars/delivery-workfl
 ## Límites
 
 - Las pausas aleatorias evitan un ritmo de intervalos fijos, pero no se oculta la automatización ante LinkedIn.
-- El perfil, los criterios y los resultados se quedan en tu ordenador, fuera de git. Solo el texto del perfil y el título y la descripción de las ofertas guardadas salen hacia la API de OpenCode.
+- El perfil, los criterios y los resultados se quedan en tu ordenador, fuera de git. Solo el texto del perfil y el título y la descripción de las ofertas guardadas salen hacia la API de IA configurada.
 - No hay comando ni interfaz para lanzar la lista, marcar ofertas como `rechazado` o `aplicado`, ni borrar: se usan desde Python hasta que llegue el notebook.
 
 La organización del código está en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

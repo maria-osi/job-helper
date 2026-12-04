@@ -19,8 +19,8 @@ Fuente: docs/CONSTITUTION.md, sección «Datos personales»
 - **Datos de personas reclutadoras:** nombre y cargo del bloque «equipo de contratación» de la oferta (`hiring_contact`, issue #12). Solo viven en memoria durante la ejecución: no se escriben en disco, ni en logs, ni en errores, y no se envían a ningún servicio.
 - **Datos de la ejecución:** el estado de cada oferta (visto, rechazado, aplicado) con su fecha, el log de ejecuciones y, en caso de bloqueo, el fichero de bloqueo. El log guarda URLs sin consulta ni fragmento y con la ruta reducida por lista blanca.
 - **Fin:** producir cada día una lista de hasta cinco ofertas que encajan con el perfil, sin repetir las ya vistas.
-- **Sistemas:** Chrome local con un perfil dedicado; ficheros en `data/`; SQLite local para el estado; Qdrant local en `127.0.0.1:6334` con datos en `data/mem0-qdrant` y Mem0 para la memoria semántica (issue #13); la API de OpenCode, externa, para los embeddings.
-- **Qué sale de la máquina:** solo el texto del perfil y el título y la descripción de cada oferta guardada, hacia la API de OpenCode y sus subencargados (por ejemplo OpenAI). La API solo calcula embeddings: Mem0 se llama sin inferencia y no extrae hechos. La memoria guarda además ID, empresa, URL, total y `saved_at` de cada oferta puntuada, solo en local.
+- **Sistemas:** Chrome local con un perfil dedicado; ficheros en `data/`; SQLite local para el estado; Qdrant local en `127.0.0.1:6334` con datos en `data/mem0-qdrant` y Mem0 para la memoria semántica (issue #13); la API de IA configurada, externa, para los embeddings.
+- **Qué sale de la máquina:** solo el texto del perfil y el título y la descripción de cada oferta guardada, hacia la API de IA configurada y sus subencargados (por ejemplo OpenAI). La API solo calcula embeddings: Mem0 se llama sin inferencia y no extrae hechos. La memoria guarda además ID, empresa, URL, total y `saved_at` de cada oferta puntuada, solo en local.
 
 Fuente: README.md; docs/CONSTITUTION.md; entrevista (2026-12-04), issues #11 a #14
 
@@ -41,7 +41,7 @@ Fuente: docs/CONSTITUTION.md, sección «Principios»; entrevista (2026-12-04), 
 
 | Riesgo | Probabilidad | Gravedad | Ítem y artículo |
 | --- | --- | --- | --- |
-| El perfil y las descripciones se envían a la API de OpenCode y a sus subencargados, sin contrato de encargo verificado | Media | Media | DP-10, RGPD 28; LOPDGDD 28 |
+| El perfil y las descripciones se envían a la API de IA configurada y a sus subencargados, sin contrato de encargo verificado | Media | Media | DP-10, RGPD 28; LOPDGDD 28 |
 | Los datos se conservan más tiempo del necesario en Qdrant, en el historial de Mem0 o en `data/` | Media | Media | DP-01, RGPD 5.1.e |
 | Las personas reclutadoras no saben que se lee su nombre y cargo | Media | Baja | DP-06, RGPD 14 |
 | Un log, un error o una traza expone la clave de la API, el perfil, una descripción o la cookie de sesión | Baja | Alta | DP-11, RGPD 32; LOPDGDD 5 |
@@ -58,7 +58,7 @@ Fuente: .claude/skills/data-protection-guideline/assets/checklist.md; entrevista
 
 | Riesgo | Medida | Estado |
 | --- | --- | --- |
-| Envío a la API de OpenCode | Enviar solo el perfil y el título y la descripción de cada oferta; no enviar `hiring_contact`; desactivar la telemetría de Mem0; confirmar el contrato de encargo (RGPD 28.3), los subencargados y las garantías de transferencia (RGPD 44 a 46) antes de usar datos reales | Implementado en la issue #13: el tipo de la memoria no declara `hiring_contact`, la telemetría de Mem0 se desactiva y los embeddings son lo único que usa la API. Contrato de encargo pendiente de verificar: la persona responsable lo confirma antes de usar datos reales |
+| Envío a la API de IA configurada | Enviar solo el perfil y el título y la descripción de cada oferta; no enviar `hiring_contact`; desactivar la telemetría de Mem0; confirmar el contrato de encargo (RGPD 28.3), los subencargados y las garantías de transferencia (RGPD 44 a 46) antes de usar datos reales | Implementado en la issue #13: el tipo de la memoria no declara `hiring_contact`, la telemetría de Mem0 se desactiva y los embeddings son lo único que usa la API. Contrato de encargo pendiente de verificar: la persona responsable lo confirma antes de usar datos reales |
 | Conservación excesiva | Uso de 30 días, bloqueo de 5 años y borrado manual con función pública; fecha `saved_at` en cada oferta guardada | Implementado en la issue #13: `saved_at` en cada oferta guardada y `build_purge_old_offers_service`, que nadie ejecuta de forma automática |
 | Falta de información | Aviso en el README con responsable, finalidad, plazos, borrado manual y que `hiring_contact` no sale de la máquina | Aviso sobre `hiring_contact` (responsable, finalidad, base, conservación y derechos) publicado en el README en la issue #12. Plazos, borrado manual y envío de la descripción a la API, publicados en el README en la issue #13 |
 | Exposición en logs y errores | Errores con mensaje sin valores, rutas ni cookies y con la causa técnica en `__cause__` cuando la hay; log sin cookies ni contenido; URLs saneadas | Implementado en la issue #11 para el log, el bloqueo y los errores de la sesión de Chrome: las URLs van sin consulta ni fragmento y solo se conservan completas `/jobs/search/` y `/jobs/view/<id>` numérico; el resto de rutas se reduce a su primer segmento, así que no queda el alias de ningún perfil ni de otra página. En la issue #12, `hiring_contact` solo vive en memoria. En la issue #13, los errores de memoria y de configuración nombran la variable o el campo, nunca su valor, y se relanzan sin la causa encadenada para que la traza no muestre la clave ni los textos |

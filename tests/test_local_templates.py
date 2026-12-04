@@ -144,7 +144,7 @@ def test_env_example_has_names_without_secret_values() -> None:
         line.split("=", 1) for line in lines if line.strip() and line[0] != "#"
     )
 
-    for name in ("OPENCODE_BASE_URL", "OPENCODE_API_KEY", "OPENCODE_CHAT_MODEL"):
+    for name in ("AI_BASE_URL", "AI_API_KEY", "AI_CHAT_MODEL"):
         assert name in values
-    for name in ("GITHUB_TOKEN", "OPENCODE_API_KEY", "OPENCODE_BASE_URL"):
+    for name in ("GITHUB_TOKEN", "AI_API_KEY", "AI_BASE_URL"):
         assert values[name] == ""

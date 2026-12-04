@@ -21,7 +21,7 @@ Fuente: docs/CONSTITUTION.md, sección «Alcance»; entrevista (2026-12-04)
 
 ## Modelos y datos
 
-- **Modelos:** `text-embedding-3-small`, de un tercero, a través de la API de OpenCode, solo para los embeddings de la memoria semántica con Mem0. Mem0 se llama sin inferencia, no extrae hechos y no se usa el modelo de chat que su configuración exige (`OPENCODE_CHAT_MODEL`).
+- **Modelos:** `text-embedding-3-small`, de un tercero, a través de la API de IA configurada, solo para los embeddings de la memoria semántica con Mem0. Mem0 se llama sin inferencia, no extrae hechos y no se usa el modelo de chat que su configuración exige (`AI_CHAT_MODEL`).
 - **Datos:** el perfil y los criterios que escribe la persona; las ofertas públicas de LinkedIn que lee con su sesión. No hay datos de entrenamiento ni modelo propio, así que no hay `model-card` ni `data-card`.
 - **Almacenamiento:** `data/` en local: un SQLite para el estado (`offer-state.sqlite`), el historial de Mem0 y un Qdrant propio en `127.0.0.1:6334` con datos en `data/mem0-qdrant` para los vectores. `saved_at` marca cuándo se guardó cada oferta.
 
@@ -43,7 +43,7 @@ Fuente: AGENTS.md, sección «Comandos»; docs/CONSTITUTION.md, sección «Princ
 - El HTML de LinkedIn puede cambiar y romper la extracción. Las reglas evitan depender de clases CSS, pero no son inmunes.
 - LinkedIn puede detectar la automatización. El freno para la ejecución y exige desbloqueo manual.
 - La memoria de ofertas solo se escribe: la lista no la lee. Una oferta pasados 30 días queda bloqueada y fuera del flujo normal, y a los 5 años de bloqueo solo desaparece si la persona ejecuta el borrado manual. El plazo de 5 años es una decisión del proyecto, no un plazo legal verificado.
-- El envío del perfil y de las descripciones a la API de OpenCode depende de un contrato de encargo que la persona responsable aún no ha confirmado.
+- El envío del perfil y de las descripciones a la API de IA configurada depende de un contrato de encargo que la persona responsable aún no ha confirmado.
 - El sistema no toma decisiones sobre personas: puntúa ofertas. Clasificación del AI Act, riesgos de datos y amenazas en [docs/ai-act.md](ai-act.md), [docs/dpia.md](dpia.md) y [docs/security.md](security.md).
 
 Fuente: README.md, sección «Límites»; docs/ai-act.md; docs/dpia.md; docs/security.md

@@ -15,7 +15,7 @@ SECRET = "valor-secreto-123"
 
 
 def test_load_reads_only_the_mapping_given() -> None:
-    settings = load_ai_settings({"OPENCODE_BASE_URL": "https://api.example.com"})
+    settings = load_ai_settings({"AI_BASE_URL": "https://api.example.com"})
 
     assert settings.api_base_url == "https://api.example.com"
     assert settings.api_key == ""
@@ -24,8 +24,8 @@ def test_load_reads_only_the_mapping_given() -> None:
 @pytest.mark.parametrize(
     ("changes", "field"),
     [
-        ({"api_base_url": f"ftp://{SECRET}"}, "OPENCODE_BASE_URL"),
-        ({"api_key": "  "}, "OPENCODE_API_KEY"),
+        ({"api_base_url": f"ftp://{SECRET}"}, "AI_BASE_URL"),
+        ({"api_key": "  "}, "AI_API_KEY"),
         ({"qdrant_url": f"http://{SECRET}.com:6334"}, "qdrant_url"),
         ({"qdrant_url": "http://127.0.0.1"}, "qdrant_url"),
     ],
