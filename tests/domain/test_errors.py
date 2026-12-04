@@ -75,3 +75,19 @@ def test_run_errors_are_conflict_domain_errors() -> None:
         assert error.entity == "run"
         assert "http" not in error.message
     assert risk.signal is RiskSignal.CAPTCHA
+
+
+@pytest.mark.parametrize(
+    ("label", "reason"),
+    [
+        ("query", "invalid"),
+        ("question", "empty"),
+        ("question", "too_long"),
+    ],
+)
+def test_new_validation_reasons(label: str, reason: str) -> None:
+    error = domain_error(label, reason)
+
+    assert error.kind is Kind.VALIDATION
+    assert error.code == f"{label}.{reason}"
+    assert error.message == REASONS[reason].message

@@ -15,3 +15,13 @@ def test_thresholds() -> None:
     assert not is_suppressible(NOW - limit, NOW)
     assert is_suppressible(NOW - limit - SECOND, NOW)
     assert not is_suppressible(NOW - timedelta(days=1825), NOW)
+
+
+def test_suppression_cutoff_agrees_with_is_suppressible() -> None:
+    from job_helper.domain.retention import suppression_cutoff
+
+    cutoff = suppression_cutoff(NOW)
+
+    assert cutoff == NOW - timedelta(days=30 + 1825)
+    assert not is_suppressible(cutoff, NOW)
+    assert is_suppressible(cutoff - SECOND, NOW)

@@ -42,6 +42,7 @@ from job_helper.infrastructure.storage.profile_file import (
 )
 from job_helper.infrastructure.storage.run_block_file import RunBlockFile
 from job_helper.infrastructure.storage.run_log_file import RunLogFile
+from job_helper.infrastructure.storage.sqlite_offer_catalog import SqliteOfferCatalog
 
 
 def _utc_now() -> datetime:
@@ -74,6 +75,8 @@ def build_daily_shortlist_service(
         profile_source=FileProfileSource(profile_path),
         state=SqliteOfferStateStore(data_dir),
         memory=memory,
+        catalog=SqliteOfferCatalog(data_dir),
+        clock=_utc_now,
         new_run=new_run,
     )
 

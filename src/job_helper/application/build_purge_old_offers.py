@@ -3,13 +3,15 @@
 from collections.abc import Callable
 from datetime import datetime
 
+from job_helper.application.offer_catalog import OfferCatalog
 from job_helper.application.semantic_memory import OfferMemoryRetention
-from job_helper.domain.retention import is_suppressible
+from job_helper.domain.retention import is_suppressible, suppression_cutoff
 
 
 def build_purge_old_offers(
     *,
     retention: OfferMemoryRetention,
+    catalog: OfferCatalog,
     clock: Callable[[], datetime],
 ) -> Callable[[], int]:
     def execute() -> int:
@@ -21,6 +23,7 @@ def build_purge_old_offers(
         )
         if expired:
             retention.suppress(expired)
+        catalog.suppress_before(suppression_cutoff(now))
         return len(expired)
 
     return execute

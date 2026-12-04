@@ -7,7 +7,7 @@ Objetivo, alcance y principios: [docs/CONSTITUTION.md](docs/CONSTITUTION.md).
 
 ## Documentos
 
-- [README.md](README.md): qué es el proyecto, cómo ponerlo en marcha, cómo se leen el perfil y los criterios, la lista diaria con su memoria semántica, el borrado manual y sus límites.
+- [README.md](README.md): qué es el proyecto, cómo ponerlo en marcha, cómo se leen el perfil y los criterios, la lista diaria con su memoria semántica, el chat de ofertas con Claude, el borrado manual y sus límites.
 - [docs/CONSTITUTION.md](docs/CONSTITUTION.md): para qué sirve el proyecto, qué entra y qué no, qué reglas no se negocian y cómo se tratan los datos personales.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): dónde va cada pieza de código, qué capa puede importar a cuál y cómo se nombran las cosas.
 
@@ -19,7 +19,8 @@ Objetivo, alcance y principios: [docs/CONSTITUTION.md](docs/CONSTITUTION.md).
 - Formato: `uv run ruff format --check`
 - Fronteras entre capas: `uv run lint-imports`
 - Memoria semántica: Qdrant en `127.0.0.1:6334` con el volumen `data/mem0-qdrant` y las variables `AI_*` de `.env` (README, «Lista diaria y memoria»).
-- Arranque: no hay todavía; el notebook llegará con la issue #14 (`uv run jupyter lab`).
+- Chat de ofertas: Claude (API de Anthropic) con `ANTHROPIC_API_KEY` y `ANTHROPIC_MODEL` de `.env` (README, «Chat de ofertas»).
+- Arranque: los notebooks `notebooks/daily_shortlist.ipynb` y `notebooks/offer_chat.ipynb` con `uv run --env-file .env jupyter lab`.
 
 ## Cómo se trabaja
 

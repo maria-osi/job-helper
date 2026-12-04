@@ -6,12 +6,12 @@ Referencia para ubicar el código. Todo existe, aunque `infrastructure/sources/`
 
 | Rol | Ruta | Notas |
 | --- | --- | --- |
-| Presentación | `notebooks/` | `daily_shortlist.ipynb`; solo importa `job_helper.bootstrap` |
-| Aplicación | `src/job_helper/application/` | Casos de uso `build_daily_shortlist` y `build_purge_old_offers`; `RunBrake`; puertos de bloqueo, log, sesión y página de navegador, `OfferSource`, `CriteriaSource`, `ProfileSource`, `OfferStateStore` y `SemanticMemory` |
-| Dominio | `src/job_helper/domain/` | Oferta, criterios, exclusión, puntuación, estado de oferta, plazos de conservación, deduplicación, presupuesto de volumen, ritmo humano, señales de riesgo, URLs, extracción de HTML y errores. Solo biblioteca estándar |
-| Infraestructura | `src/job_helper/infrastructure/` | `browser/` (sesión de Chrome por CDP, espera real y `LinkedInOfferSource`), `storage/` (`criteria.yaml`, `profile.md`, bloqueo y log en `data/`), `ai/` (estado de ofertas en SQLite y memoria con Mem0 y Qdrant). `sources/` existe como paquete sin código |
+| Presentación | `notebooks/` | `daily_shortlist.ipynb` y `offer_chat.ipynb`; solo importan `job_helper.bootstrap` |
+| Aplicación | `src/job_helper/application/` | Casos de uso `build_daily_shortlist`, `build_purge_old_offers` y `build_find_offers`; `RunBrake`; puertos de bloqueo, log, sesión y página de navegador, `OfferSource`, `CriteriaSource`, `ProfileSource`, `OfferStateStore`, `SemanticMemory`, `OfferCatalog`, `QuestionInterpreter` y `AnswerWriter`; `OfferChatModelError` |
+| Dominio | `src/job_helper/domain/` | Oferta, criterios, exclusión, puntuación, estado de oferta, oferta catalogada, consulta del chat (`OfferQuery`), búsqueda y resumen de ofertas, plazos de conservación, deduplicación, presupuesto de volumen, ritmo humano, señales de riesgo, URLs, extracción de HTML y errores. Solo biblioteca estándar |
+| Infraestructura | `src/job_helper/infrastructure/` | `browser/` (sesión de Chrome por CDP, espera real y `LinkedInOfferSource`), `storage/` (`criteria.yaml`, `profile.md`, bloqueo y log en `data/`, y el catálogo de ofertas `data/offer-catalog.sqlite` con `sqlite3`), `ai/` (estado de ofertas en SQLite, memoria con Mem0 y Qdrant, y los adaptadores de Claude con el SDK `anthropic`). `sources/` existe como paquete sin código |
 | Shared y Platform | Sin carpeta | Se crean cuando haga falta |
-| Raíz de composición | `src/job_helper/bootstrap/` | Único sitio que crea dependencias concretas y el único que importa `ai`, `storage` y `browser` a la vez. Expone `list_daily_shortlist`, `build_daily_shortlist_service`, `build_purge_old_offers_service` y `first_login` |
+| Raíz de composición | `src/job_helper/bootstrap/` | Único sitio que crea dependencias concretas y el único que importa `ai`, `storage` y `browser` a la vez. Expone `list_daily_shortlist`, `build_daily_shortlist_service`, `build_purge_old_offers_service`, `build_find_offers_service`, `find_offers` y `first_login` |
 | Plantillas locales | `profile.example.md` y `criteria.example.yaml`, en la raíz | Fuera de las capas. `profile.md` y `criteria.yaml` no se versionan |
 | Pruebas | `tests/` | Árboles paralelos a `src/` (`domain/`, `application/`, `infrastructure/`) y, en la raíz, los tests de fronteras, de `.gitignore` y de plantillas |
 
@@ -41,7 +41,7 @@ Funciones fábrica que reciben sus puertos y devuelven `execute`. No se usan cla
 
 Verbos del negocio con los que se nombran casos de uso, métodos, rutas y clientes de API. Antes de nombrar una operación, busca aquí su término; si no está, añádelo.
 
-- Verbos: `find` (leer), `pause` (esperar; solo en infraestructura), `detect` (reconocer una señal), `observe` (registrar una página vista), `connect` (abrir una sesión), `build` (construir un valor o montar un caso de uso), `extract` (sacar datos del HTML), `cap` (acotar a un tope), `collect` (recoger ofertas de una fuente), `score` (puntuar una oferta), `mark` (fijar el estado de una oferta), `purge` (suprimir lo que pasó su plazo).
+- Verbos: `find` (leer), `pause` (esperar; solo en infraestructura), `detect` (reconocer una señal), `observe` (registrar una página vista), `connect` (abrir una sesión), `build` (construir un valor o montar un caso de uso), `extract` (sacar datos del HTML), `cap` (acotar a un tope), `collect` (recoger ofertas de una fuente), `score` (puntuar una oferta), `mark` (fijar el estado de una oferta), `purge` (suprimir lo que pasó su plazo), `interpret` (convertir una pregunta en una consulta), `select` (elegir las ofertas que cumplen una consulta), `summarize` (calcular los hechos de un conjunto de ofertas), `write` (redactar texto sobre ofertas ya elegidas), `save` (guardar una oferta en el catálogo) y `list` (leer todo el catálogo).
 
 Todas son del módulo `job_helper`.
 
@@ -57,14 +57,28 @@ Todas son del módulo `job_helper`.
 | `extract_cards` | Extrae las tarjetas mínimas de una página de resultados, sin depender de clases CSS | Dominio |
 | `extract_offer_detail` | Extrae descripción, contacto, señales de confianza y tamaño de empresa del detalle (`OfferDetail`) | Dominio |
 | `cap_limits` | Acota `Limits` a los topes duros de 3 búsquedas, 30 ofertas y 3 perfiles; un valor negativo vale 0 | Dominio |
-| `build_daily_shortlist` | Caso de uso: recoge, puntúa y devuelve hasta cinco ofertas nuevas; guarda el perfil y cada oferta puntuada en la memoria y las marca `visto` | Aplicación |
-| `build_purge_old_offers` | Caso de uso de borrado manual: suprime las ofertas con más de 30 días y 5 años de bloqueo y devuelve cuántas | Aplicación |
+| `build_daily_shortlist` | Caso de uso: recoge, puntúa y devuelve hasta cinco ofertas nuevas; guarda el perfil y cada oferta puntuada en la memoria y en el catálogo y las marca `visto` | Aplicación |
+| `build_purge_old_offers` | Caso de uso de borrado manual: suprime de la memoria y del catálogo las ofertas con más de 30 días y 5 años de bloqueo y devuelve cuántas se suprimieron de la memoria | Aplicación |
+| `build_find_offers` | Caso de uso del chat: interpreta la pregunta, elige en el catálogo hasta cinco ofertas, calcula el resumen y pide al modelo las frases y el texto del resumen. No abre LinkedIn ni escribe estado ni memoria | Aplicación |
+| `build_offer_query` | Valida la salida del modelo y construye `OfferQuery` (periodo y términos) o lanza `query.invalid` | Dominio |
+| `check_question` | Recorta la pregunta y rechaza la vacía (`question.empty`) o la de más de 500 caracteres (`question.too_long`) | Dominio |
+| `select_offers` | Filtra el catálogo por periodo, plazo de conservación y términos como palabra completa; ordena por total, fecha de visto e ID; devuelve las coincidencias | Dominio |
+| `summarize_offers` | Calcula los hechos del conjunto de coincidencias: número, empresas, modalidades y rango salarial (`OfferSummary`) | Dominio |
+| `suppression_cutoff` | Fecha anterior a la cual una oferta se suprime (30 días más 5 años de bloqueo) | Dominio |
+| `CatalogedOffer` | Oferta puntuada con modalidad, salario, descripción, subpuntuaciones, total y fecha de visto; sin `hiring_contact` | Dominio |
+| `OfferCatalog` | Puerto del catálogo: `save`, `list_offers`, `suppress_before` | Aplicación |
+| `QuestionInterpreter` | Puerto: `interpret` devuelve la salida del modelo sin validar; el dominio la valida | Aplicación |
+| `AnswerWriter` | Puerto: `write` devuelve el borrador (`DraftAnswer`) con el texto del resumen y una frase por ID | Aplicación |
 | `score_offer` | Puntúa una oferta de 0 a 100 con la rúbrica, sin modelo ni azar | Dominio |
 | `OfferStateStore` | Puerto del estado de cada oferta: `load_known_ids`, `mark_state`, `mark_rejected`, `mark_applied` | Aplicación |
 | `SemanticMemory` | Puerto de la memoria: guarda el perfil y las ofertas mostradas | Aplicación |
+| `SqliteOfferCatalog` | Implementa `OfferCatalog` con `sqlite3` en `data/offer-catalog.sqlite` | Infraestructura (`storage`) |
+| `ClaudeQuestionInterpreter`, `ClaudeAnswerWriter` | Implementan `QuestionInterpreter` y `AnswerWriter` sobre `AnthropicClient`, el único módulo que importa el SDK `anthropic` | Infraestructura (`ai`) |
+| `AnthropicSettings` | Clave y modelo de Claude leídos de `ANTHROPIC_API_KEY` y `ANTHROPIC_MODEL`; el modelo no tiene valor por defecto | Infraestructura (`ai`) |
 | `SqliteOfferStateStore` | Implementa `OfferStateStore` sobre `SqliteStore` de LangGraph | Infraestructura (`ai`) |
 | `Mem0SemanticMemory` | Implementa `SemanticMemory` y el borrado con Mem0 y Qdrant, sin inferencia | Infraestructura (`ai`) |
-| `build_daily_shortlist_service`, `build_purge_old_offers_service` | Montan los casos de uso con sus adaptadores | Composición |
+| `build_daily_shortlist_service`, `build_purge_old_offers_service`, `build_find_offers_service` | Montan los casos de uso con sus adaptadores | Composición |
+| `find_offers` | Entrada del notebook del chat: valida la configuración de Claude, ejecuta el caso de uso y convierte todo fallo en `FindOffersError` | Composición |
 | `OfferSource` | Puerto: `collect` devuelve las ofertas nuevas y el presupuesto final (`CollectionResult`) | Aplicación |
 | `RunBrake` | Frena la ejecución ante una señal y deja el bloqueo y el registro (`start`, `observe`, `finish`) | Aplicación |
 | `LinkedInOfferSource` | Implementa `OfferSource` sobre `BrowserPage`: busca, abre el detalle y consulta el freno en cada página | Infraestructura (`browser`) |
@@ -77,7 +91,7 @@ Todas son del módulo `job_helper`.
 ## Errores de dominio
 
 - Cómo se entregan: excepciones.
-- Catálogo: `src/job_helper/domain/errors.py`. Códigos: `rubric.weights_sum`, `run.risk_detected` y `run.blocked`, estos dos de tipo `CONFLICT` (`RiskDetectedError` y `RunBlockedError`).
+- Catálogo: `src/job_helper/domain/errors.py`. Códigos: `rubric.weights_sum`, `query.invalid`, `question.empty` y `question.too_long`, de tipo `VALIDATION`, y `run.risk_detected` y `run.blocked`, de tipo `CONFLICT` (`RiskDetectedError` y `RunBlockedError`).
 - `kind` además de VALIDATION, NOT_FOUND y CONFLICT: ninguno.
 - Qué se hace fuera del dominio: se muestra el mensaje sin secretos ni detalles internos.
 
@@ -88,13 +102,14 @@ No son `DomainError` ni están en el catálogo. Llevan `reason` y, cuando la hay
 - `CriteriaFileError` (`storage/criteria_file.py`): lleva además `path` y `field`. `reason`: `file_not_found`, `file_unreadable`, `yaml_invalid`, `content_invalid`. Un `DomainError` al construir `Criteria` sube sin envolver.
 - `ProfileFileError` (`storage/profile_file.py`), `AiConfigError` (`ai/settings.py`, lleva `field`) y `SemanticMemoryError` (puerto en `application/semantic_memory.py`): sus mensajes nombran la variable o el campo, nunca su valor, y se relanzan sin la causa encadenada (`from None`) para que ninguna traza muestre la clave ni los textos.
 - `ChromeSessionError` (`browser/chrome_session.py`). `reason`: `chrome_not_found`, `process_exited`, `port_unavailable`, `cdp_failed`, `webdriver_detected`, `session_missing`.
-- `DailyShortlistError` es un error de la capa de composición (`bootstrap`): no es un `DomainError` y no pertenece al catálogo de errores del dominio.
+- `AnthropicConfigError` (`ai/anthropic_settings.py`, lleva `field`), `OfferChatModelError` (puerto, `application/offer_chat_model_error.py`) y `OfferCatalogError` (puerto, `application/offer_catalog.py`): nombran la variable o dan un mensaje fijo, nunca la clave, la pregunta, las ofertas ni las rutas, y se relanzan sin la causa encadenada (`from None`). `AnthropicClient` traduce cualquier fallo del SDK a `OfferChatModelError`.
+- `DailyShortlistError` y `FindOffersError` son errores de la capa de composición (`bootstrap`): no son un `DomainError` y no pertenecen al catálogo de errores del dominio. `FindOffersError` lleva un mensaje seguro y los fallos desconocidos dan un texto genérico.
 
 ## Verificación de fronteras
 
 - Herramienta: import-linter, con los contratos en `pyproject.toml`.
 - Comando: `uv run lint-imports`.
-- Contratos: capas hacia el dominio; adaptadores independientes entre sí (`sources`, `ai`, `storage` y `browser`); un contrato `forbidden` por biblioteca externa: Playwright solo en `browser/`, PyYAML solo en `storage/` y LangChain, LangGraph, Mem0 y Qdrant solo en `ai/`. Pydantic no tiene contrato: se usa solo en `storage/`.
+- Contratos: capas hacia el dominio; adaptadores independientes entre sí (`sources`, `ai`, `storage` y `browser`); un contrato `forbidden` por biblioteca externa: Playwright solo en `browser/`, PyYAML solo en `storage/`, y LangChain, LangGraph, Mem0, Qdrant y el SDK `anthropic` solo en `ai/` (contrato «Anthropic solo en ai»). Pydantic no tiene contrato: se usa solo en `storage/`.
 - `tests/domain/test_imports.py` completa la regla de biblioteca estándar del dominio. `tests/test_boundaries.py` prueba los contratos de bibliotecas.
 - `time.sleep` solo se llama en `infrastructure/browser/pause.py`.
 
@@ -113,3 +128,7 @@ No son `DomainError` ni están en el catálogo. Llevan `reason` y, cuando la hay
 | 2026-12-04 | R-FLU-08 | La raíz de composición es el paquete `bootstrap/`, que recibe la página, las rutas y los ajustes y no lee `.env` ni el entorno | Un montaje por caso de uso; quien llama abre y cierra Chrome |
 | 2026-12-04 | R-INF-01 | El estado de ofertas (SQLite de LangGraph) y la memoria (Mem0 y Qdrant) viven en `infrastructure/ai/` | Mantiene LangChain, LangGraph, Mem0 y Qdrant en un solo paquete |
 | 2026-12-04 | R-APL-03 | El caso de uso solo conoce los puertos `OfferStateStore` y `SemanticMemory`; los plazos de conservación son constantes del dominio | Los plazos no son configurables y no dependen de ningún adaptador |
+| 2026-12-04 | R-INF-01, R-AGT-07 | Claude va detrás de los puertos `QuestionInterpreter` y `AnswerWriter`; el SDK `anthropic` solo se importa en `infrastructure/ai/anthropic_client.py` y lo limita el contrato «Anthropic solo en ai». Dependencia nueva: `anthropic>=2.17.0` | Poder cambiar de modelo sin tocar la aplicación; el SDK oficial evita reimplementar autenticación y errores de la API |
+| 2026-12-04 | R-INF-02 | El catálogo de ofertas vive en `infrastructure/storage/` con `sqlite3`, separado del estado (`ai/`, LangGraph) y de la memoria (Mem0) | Es un almacén propio con su puerto `OfferCatalog`; el chat solo lo lee |
+| 2026-12-04 | R-DOM-01, R-PAR-01 | La búsqueda y el resumen (`select_offers`, `summarize_offers`) son código determinista del dominio; el modelo solo interpreta la pregunta y redacta texto, y la fecha de hoy entra por parámetro | El modelo no decide qué ofertas salen ni calcula los hechos |
+| 2026-12-04 | R-FLU-08 | `AnthropicClient` acepta un cliente del SDK inyectable y fija la URL oficial de la API, el tiempo máximo de espera y un reintento; no hereda `ANTHROPIC_BASE_URL` | Probar sin red y no enviar datos a otro destino por una variable de entorno |

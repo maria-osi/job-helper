@@ -5,11 +5,11 @@ Fecha: 2026-12-04.
 
 ## Descripción del sistema
 
-job-helper es una herramienta personal que cada día entrega hasta cinco ofertas de LinkedIn que encajan con el perfil de la persona usuaria. Lee LinkedIn en solo lectura desde un Chrome controlado, puntúa las ofertas con reglas fijas sobre el perfil y los criterios locales, recuerda el estado de cada oferta y muestra el resultado en un notebook. Se ejecuta en el ordenador de la persona, sin servidor.
+job-helper es una herramienta personal que cada día entrega hasta cinco ofertas de LinkedIn que encajan con el perfil de la persona usuaria. Lee LinkedIn en solo lectura desde un Chrome controlado, puntúa las ofertas con reglas fijas sobre el perfil y los criterios locales, recuerda el estado de cada oferta, guarda cada oferta puntuada en un catálogo local y muestra el resultado en un notebook. Un segundo notebook, el chat de ofertas, responde con Claude (API de Anthropic) preguntas en lenguaje natural sobre ese catálogo. Se ejecuta en el ordenador de la persona, sin servidor.
 
-El dominio puntúa cada oferta de 0 a 100 con seis subpuntuaciones y reglas fijas (palabras del perfil, nivel deseado, modalidad y ubicación, salario, confianza y tamaño de la empresa). El caso de uso `build_daily_shortlist` recoge ofertas con el freno y el presupuesto de volumen, descarta las ya vistas, rechazadas o solicitadas y devuelve hasta cinco. Guarda el perfil y cada oferta puntuada, entre en la lista o no, en una memoria semántica local y las marca `visto`. `build_purge_old_offers` suprime a mano las ofertas con más de 30 días y 5 años de bloqueo. Ningún comando ni interfaz los lanza todavía; el notebook está previsto en la issue #14.
+El dominio puntúa cada oferta de 0 a 100 con seis subpuntuaciones y reglas fijas (palabras del perfil, nivel deseado, modalidad y ubicación, salario, confianza y tamaño de la empresa). El caso de uso `build_daily_shortlist` recoge ofertas con el freno y el presupuesto de volumen, descarta las ya vistas, rechazadas o solicitadas y devuelve hasta cinco. Guarda el perfil y cada oferta puntuada, entre en la lista o no, en una memoria semántica local y en el catálogo, y las marca `visto`. `build_purge_old_offers` suprime a mano, de la memoria y del catálogo, las ofertas con más de 30 días y 5 años de bloqueo. `build_find_offers` (issue #16) recibe una pregunta, hace que Claude la convierta en un periodo y unos términos, elige en el catálogo hasta cinco ofertas con código determinista, calcula el resumen (número, empresas, modalidades y rango salarial) y hace que Claude redacte el texto del resumen y una frase por oferta. Lo lanzan `notebooks/daily_shortlist.ipynb` y `notebooks/offer_chat.ipynb`.
 
-Fuente: README.md; docs/ARCHITECTURE.md; entrevista (2026-12-04), issues #11 a #14
+Fuente: README.md; docs/ARCHITECTURE.md; entrevista (2026-12-04), issues #11 a #14 y #16
 
 ## Uso previsto y fuera de uso
 
@@ -21,11 +21,12 @@ Fuente: docs/CONSTITUTION.md, sección «Alcance»; entrevista (2026-12-04)
 
 ## Modelos y datos
 
-- **Modelos:** `text-embedding-3-small`, de un tercero, a través de la API de IA configurada, solo para los embeddings de la memoria semántica con Mem0. Mem0 se llama sin inferencia, no extrae hechos y no se usa el modelo de chat que su configuración exige (`AI_CHAT_MODEL`).
+- **Modelos:** `text-embedding-3-small`, de un tercero, a través de la API de IA configurada, solo para los embeddings de la memoria semántica con Mem0 (Mem0 se llama sin inferencia, no extrae hechos y no usa el modelo de chat que su configuración exige, `AI_CHAT_MODEL`). Y Claude, de Anthropic, con el SDK oficial `anthropic`, para el chat de ofertas; el modelo concreto lo elige la persona en `ANTHROPIC_MODEL`, sin valor por defecto. Claude no tiene herramientas ejecutables ni acceso a ficheros, y su salida solo se muestra.
 - **Datos:** el perfil y los criterios que escribe la persona; las ofertas públicas de LinkedIn que lee con su sesión. No hay datos de entrenamiento ni modelo propio, así que no hay `model-card` ni `data-card`.
-- **Almacenamiento:** `data/` en local: un SQLite para el estado (`offer-state.sqlite`), el historial de Mem0 y un Qdrant propio en `127.0.0.1:6334` con datos en `data/mem0-qdrant` para los vectores. `saved_at` marca cuándo se guardó cada oferta.
+- **Datos hacia Anthropic:** la pregunta y la fecha de hoy para interpretar; para redactar, la pregunta y, por cada oferta mostrada, ID, título, empresa, modalidad, salario, total y subpuntuaciones, más los hechos del resumen. Nunca descripciones, URL, `hiring_contact` ni el perfil. La transferencia sale del ordenador y posiblemente del EEE; la persona responsable declara haber revisado las condiciones de Anthropic para su cuenta de API, una verificación suya que este documento no comprueba.
+- **Almacenamiento:** `data/` en local: un SQLite para el estado (`offer-state.sqlite`), un SQLite para el catálogo de ofertas (`offer-catalog.sqlite`), el historial de Mem0 y un Qdrant propio en `127.0.0.1:6334` con datos en `data/mem0-qdrant` para los vectores. `saved_at` marca cuándo se guardó cada oferta.
 
-Fuente: pyproject.toml; `src/job_helper/infrastructure/ai/`; entrevista (2026-12-04), issue #13
+Fuente: pyproject.toml; `src/job_helper/infrastructure/ai/`; entrevista (2026-12-04), issues #13 y #16
 
 ## Evaluación
 
@@ -44,6 +45,9 @@ Fuente: AGENTS.md, sección «Comandos»; docs/CONSTITUTION.md, sección «Princ
 - LinkedIn puede detectar la automatización. El freno para la ejecución y exige desbloqueo manual.
 - La memoria de ofertas solo se escribe: la lista no la lee. Una oferta pasados 30 días queda bloqueada y fuera del flujo normal, y a los 5 años de bloqueo solo desaparece si la persona ejecuta el borrado manual. El plazo de 5 años es una decisión del proyecto, no un plazo legal verificado.
 - El envío del perfil y de las descripciones a la API de IA configurada depende de un contrato de encargo que la persona responsable aún no ha confirmado.
+- El chat usa un modelo de lenguaje: puede interpretar mal la pregunta o redactar una frase que no encaje con la oferta. El código fija qué ofertas salen, su orden y los hechos del resumen, y descarta una frase para un ID que no se mostró. Cada respuesta lleva la marca «Texto generado por un modelo de IA (Claude)». La persona no debe poner datos personales de terceros en la pregunta; el código no lo comprueba.
+- El catálogo empieza vacío y solo recibe lo que puntúa la lista diaria desde este cambio; el chat no ve ofertas anteriores ni las bloqueadas por el plazo de 30 días.
+- Las posiciones ante el art. 50 del AI Act (solo usuaria y excepciones del art. 50.1 y 50.2) son decisión de la persona responsable y los textos no las confirman; ver [docs/ai-act.md](ai-act.md).
 - El sistema no toma decisiones sobre personas: puntúa ofertas. Clasificación del AI Act, riesgos de datos y amenazas en [docs/ai-act.md](ai-act.md), [docs/dpia.md](dpia.md) y [docs/security.md](security.md).
 
 Fuente: README.md, sección «Límites»; docs/ai-act.md; docs/dpia.md; docs/security.md
