@@ -67,9 +67,9 @@ class LinkedInOfferSource:
             for card in cards:
                 if budget.offer_limit_reached:
                     break
-                if card.linkedin_id in processed:
+                if card.linkedin_id in processed or card.identity in processed:
                     continue
-                processed.add(card.linkedin_id)
+                processed.add(card.identity)
                 if exclude_offer(card, criteria).discarded:
                     continue
                 offer = self._open_detail(card)

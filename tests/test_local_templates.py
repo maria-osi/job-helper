@@ -39,7 +39,7 @@ TRUST_SIGNALS = [
     "repost",
 ]
 LITERAL_TEXTS = [
-    "Una coincidencia descarta la oferta antes de llegar al modelo.",
+    "Una coincidencia descarta la oferta antes de puntuarla.",
     "Si la oferta no publica salario, ese criterio no penaliza.",
     "página verificada",
     "número de empleados",
@@ -132,6 +132,7 @@ def test_criteria_example_search_and_preferences() -> None:
     assert preferences["salary"]["minimum"] == 36000
     assert preferences["salary"]["desired"] == 50000
     assert preferences["modality"] == "remote"
+    assert preferences["desired_seniority"] == "mid"
     assert preferences["company_size"] == [
         {"minimum": 11, "maximum": 50},
         {"minimum": 51, "maximum": 200},

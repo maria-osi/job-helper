@@ -71,6 +71,7 @@ class _PreferencesSchema(_Block):
     locations: list[str]
     salary: _SalarySchema
     modality: _PreferredModality
+    desired_seniority: str
     company_size: list[_CompanySizeSchema]
     company_trust_signals: list[str]
 
@@ -129,6 +130,7 @@ class CriteriaSchema(_Block):
                 locations=tuple(preferences.locations),
                 salary=SalaryPreference(**dict(preferences.salary)),
                 modality=preferences.modality,
+                desired_seniority=preferences.desired_seniority,
                 company_size=tuple(
                     CompanySize(**dict(size)) for size in preferences.company_size
                 ),

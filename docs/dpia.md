@@ -6,7 +6,7 @@ Reglamento (UE) 2016/679, art. 35. Fecha: 2026-12-04.
 ## Datos del proyecto
 
 - **Rol en el tratamiento:** responsable.
-- **Interesados:** la persona usuaria y las personas reclutadoras cuyo nombre y cargo aparecen en las ofertas públicas de LinkedIn. No hay menores de 14 años.
+- **Interesados:** la persona usuaria y las personas reclutadoras cuyo nombre y cargo aparecen en ofertas públicas. No hay menores de 14 años.
 - **Categorías especiales:** no.
 - **Estado de la DPIA:** pendiente. Este documento es la primera versión y debe revisarla la persona responsable.
 
@@ -19,7 +19,8 @@ Fuente: docs/CONSTITUTION.md, sección «Datos personales»
 - **Datos de personas reclutadoras:** nombre y cargo del bloque «equipo de contratación» de la oferta (`hiring_contact`, issue #12). Solo viven en memoria durante la ejecución: no se escriben en disco, ni en logs, ni en errores, y no se envían a ningún servicio.
 - **Datos de la ejecución:** el estado de cada oferta (visto, rechazado, aplicado) con su fecha, el log de ejecuciones y, en caso de bloqueo, el fichero de bloqueo. El log guarda URLs sin consulta ni fragmento y con la ruta reducida por lista blanca.
 - **Fin:** producir cada día una lista de hasta cinco ofertas que encajan con el perfil, sin repetir las ya vistas.
-- **Sistemas:** Chrome local con un perfil dedicado; ficheros en `data/`; SQLite local para el estado; Qdrant local en 127.0.0.1 y Mem0 para la memoria semántica (previstos en la issue #13); la API de OpenCode, externa, para los embeddings.
+- **Sistemas:** Chrome local; APIs públicas de InfoJobs, Greenhouse, Lever y Ashby; Notion para el resumen del top 5; ficheros en `data/`; SQLite, Qdrant, Mem0 y OpenCode siguen previstos en la issue #13.
+- **Qué sale de la máquina hoy:** las consultas y credenciales de aplicación hacia InfoJobs; la identificación del tablero hacia cada ATS; y hacia Notion solo título, empresa, ubicación, modalidad, fuente, URL, posición, puntuaciones y señales de confianza.
 - **Qué sale de la máquina (previsto en la issue #13):** solo el texto del perfil y el título y la descripción de cada oferta, hacia la API de OpenCode y sus subencargados (por ejemplo OpenAI).
 
 Fuente: README.md; docs/CONSTITUTION.md; entrevista (2026-12-04), issues #11 a #14
@@ -29,8 +30,8 @@ Fuente: README.md; docs/CONSTITUTION.md; entrevista (2026-12-04), issues #11 a #
 ## 2. Necesidad y proporcionalidad
 
 - **Base jurídica propuesta:** interés legítimo de la persona usuaria en su búsqueda de empleo (RGPD 6.1.f) para el nombre y el cargo de las personas reclutadoras. No se asume la exención de actividad exclusivamente personal o doméstica (RGPD 2.2.c).
-- **Minimización:** se recogen solo los campos de la tarjeta y del detalle que el fin necesita. `hiring_contact` no se manda a ningún modelo ni se guarda. Las URLs del log van sin consulta ni fragmento y solo conservan `/jobs/search/` y `/jobs/view/<id>` numérico. El log y el fichero de bloqueo no llevan cookies, valores de `.env`, datos del perfil de Chrome ni contenido de páginas.
-- **Limitación de la finalidad:** los datos sirven solo para la lista diaria. No se combinan con otras fuentes ni se envían a otros servicios.
+- **Minimización:** se recogen solo los campos necesarios. `hiring_contact`, el perfil y las descripciones completas no se publican en Notion. Logs y errores no llevan cookies, secretos ni cuerpos de respuestas.
+- **Limitación de la finalidad:** las fuentes se combinan únicamente para ordenar la lista diaria; Notion recibe solo su resumen final.
 - **Conservación prevista (issue #13):** las descripciones de las ofertas y sus vectores se usan 30 días. Después quedan bloqueadas durante 5 años y se suprimen con el borrado manual. El estado de las ofertas, el log y el fichero de bloqueo se conservan en `data/` hasta que la persona los borra a mano. No hay borrado automático.
 - **Información a las personas reclutadoras:** no reciben información individual. Se prevé la exención por esfuerzo desproporcionado (RGPD 14.5.b), con un aviso publicado en el README sobre responsable, finalidad, plazos y derechos.
 
@@ -47,6 +48,7 @@ Fuente: docs/CONSTITUTION.md, sección «Principios»; entrevista (2026-12-04), 
 | Los datos se conservan más tiempo del necesario en Qdrant, en el historial de Mem0 o en `data/` | Media | Media | DP-01, RGPD 5.1.e |
 | Las personas reclutadoras no saben que se lee su nombre y cargo | Media | Baja | DP-06, RGPD 14 |
 | Un log, un error o una traza expone la clave de la API, el perfil, una descripción o la cookie de sesión | Baja | Alta | DP-11, RGPD 32; LOPDGDD 5 |
+| Una integración externa recibe más datos de los necesarios o se configura con permisos excesivos | Media | Media | DP-01, DP-10; RGPD 5.1.c, 28, 32 |
 | Otro proceso o persona con acceso al ordenador lee `data/`, `.env` o el perfil de Chrome | Baja | Alta | DP-11, RGPD 32 |
 | Un borrado no llega a todas las copias (vectores, historial, estado, logs) | Baja | Media | DP-07, RGPD 17; DP-13, LOPDGDD 32 |
 | Un incidente (CAPTCHA, cierre de sesión, fallo) no deja rastro para revisarlo | Baja | Baja | DP-12, RGPD 33 |
@@ -65,6 +67,7 @@ Fuente: .claude/skills/data-protection-guideline/assets/checklist.md; entrevista
 | Falta de información | Aviso en el README con responsable, finalidad, plazos, borrado manual y que `hiring_contact` no sale de la máquina | Aviso sobre `hiring_contact` (responsable, finalidad, base, conservación y derechos) publicado en el README en la issue #12. Plazos y borrado manual, previstos en la issue #13 |
 | Exposición en logs y errores | Errores con mensaje sin valores, rutas ni cookies y con la causa técnica en `__cause__` cuando la hay; log sin cookies ni contenido; URLs saneadas | Implementado en la issue #11 para el log, el bloqueo y los errores de la sesión de Chrome: las URLs van sin consulta ni fragmento y solo se conservan completas `/jobs/search/` y `/jobs/view/<id>` numérico; el resto de rutas se reduce a su primer segmento, así que no queda el alias de ningún perfil ni de otra página. En la issue #12, `hiring_contact` solo vive en memoria. Previsto en las issues #12 y #13 para el resto |
 | Acceso local | `.env`, `profile.md`, `criteria.yaml`, `data/` y `.job-helper/` fuera de git; Qdrant y el puerto de Chrome solo en 127.0.0.1 | Implementado en la issue #11: `.gitignore` excluye los ficheros y carpetas locales, el perfil de Chrome es dedicado y el puerto de depuración solo escucha en 127.0.0.1 mientras corre la sesión. Qdrant en 127.0.0.1, previsto en la issue #13 |
+| Fuentes externas y Notion | Credenciales solo en `.env`; `sources.yaml` fuera de git; APIs de ofertas en solo lectura; Notion recibe únicamente el resumen y hace upsert por clave | Implementado en la issue #19; falta configurar y compartir la integración personal antes de una ejecución real |
 | Borrado incompleto | El borrado manual llega al vector de Qdrant y al historial de Mem0; no hay copias de seguridad | Previsto en la issue #13 |
 | Incidentes sin rastro | El freno deja bloqueo y log con la señal y la fecha | Implementado en la issue #11: `RunBrake` escribe `data/run-block` y `data/runs.jsonl`. `LinkedInOfferSource` lo consulta en cada página (issue #12); ningún caso de uso diario lo cablea todavía |
 | Combinación de fuentes | Esta DPIA y el hecho de que la memoria solo se escribe, nunca se lee para decidir | Esta evaluación; el resto, previsto |
@@ -86,7 +89,7 @@ Fuente: detect de setup-compliance, sin señales de traceMonitoring (2026-12-04)
 
 ## Revisión
 
-La revisa la persona responsable. Hay que repetirla si se persiste `hiring_contact`, si cambia la API o el proveedor de embeddings, si se añade inferencia al uso de Mem0, si se envían más campos fuera de la máquina o si el sistema lo usa otra persona.
+La revisa la persona responsable. Hay que repetirla si se persiste `hiring_contact`, cambia una API o proveedor, se añade inferencia, se envían más campos a Notion o fuera de la máquina, o si el sistema lo usa otra persona.
 
 Fuente: entrevista (2026-12-04)
 

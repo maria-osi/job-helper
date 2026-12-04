@@ -1,0 +1,15 @@
+# Copia este fichero a sources.yaml, que queda fuera de git.
+# InfoJobs usa INFOJOBS_CLIENT_ID e INFOJOBS_CLIENT_SECRET de .env.
+infojobs:
+  enabled: false
+
+# Tableros públicos de empresas. No se descubren ni rastrean automáticamente.
+ats:
+  # provider: greenhouse, lever o ashby.
+  - provider: greenhouse
+    # Token público del job board o slug de la organización.
+    organization: example
+    # Nombre que se mostrará en la oferta.
+    company: Example Company
+    # Lever admite global o eu; los demás usan global.
+    region: global

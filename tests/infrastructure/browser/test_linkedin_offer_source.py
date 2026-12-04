@@ -157,6 +157,7 @@ def make_criteria(
             locations=("Madrid",),
             salary=SalaryPreference(minimum=36000, desired=50000),
             modality=Modality.REMOTE,
+            desired_seniority="mid",
             company_size=(CompanySize(minimum=11, maximum=50),),
             company_trust_signals=trust,
         ),

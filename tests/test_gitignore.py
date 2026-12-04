@@ -13,6 +13,7 @@ PRIVATE_PATHS = [
     ".env",
     "profile.md",
     "criteria.yaml",
+    "sources.yaml",
     "data/ofertas.json",
     "output/lista.md",
     ".job-helper/chrome-profile/Default/Cookies",
@@ -20,6 +21,7 @@ PRIVATE_PATHS = [
 EXAMPLE_TEMPLATES = [
     "profile.example.md",
     "criteria.example.yaml",
+    "sources.example.yaml",
 ]
 
 

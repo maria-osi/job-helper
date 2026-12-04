@@ -21,5 +21,5 @@ class OfferSource(Protocol):
     """Recoge ofertas de una fuente según los criterios."""
 
     def collect(self, criteria: Criteria, seen_ids: frozenset[str]) -> CollectionResult:
-        """Recoge las ofertas nuevas; `seen_ids` son los IDs ya conocidos."""
+        """Recoge ofertas nuevas; `seen_ids` contiene identidades globales."""
         ...

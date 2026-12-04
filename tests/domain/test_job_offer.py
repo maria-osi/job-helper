@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 from job_helper.domain.job_offer import AnnualSalary, JobOffer, TrustSignal
 from job_helper.domain.modality import Modality
+from job_helper.domain.offer_origin import OfferOrigin
 
 
 def test_job_offer_optional_fields_stay_empty(
@@ -93,3 +94,21 @@ def test_trust_signal_identifiers() -> None:
     }
     assert TrustSignal.VERIFIED_PAGE == "verified_page"
     assert TrustSignal("repost") is TrustSignal.REPOST
+
+
+def test_offer_has_global_identity_without_breaking_linkedin_id(
+    offer: Callable[..., JobOffer],
+) -> None:
+    linkedin = offer()
+    infojobs = offer(
+        linkedin_id="ij-1",
+        external_id="ij-1",
+        source=OfferOrigin.INFOJOBS,
+        url="https://www.infojobs.net/oferta/ij-1",
+    )
+
+    assert linkedin.source_id == "1001"
+    assert linkedin.identity == "linkedin:1001"
+    assert infojobs.linkedin_id == "ij-1"
+    assert infojobs.source_id == "ij-1"
+    assert infojobs.identity == "infojobs:ij-1"

@@ -1,8 +1,8 @@
 # job-helper
 
-Ayuda para mi búsqueda de trabajo: una lista diaria con las 5 ofertas de LinkedIn que mejor encajan con mi perfil.
+Ayuda para mi búsqueda de trabajo: una lista diaria con las cinco ofertas que mejor encajan con mi perfil, combinando LinkedIn y fuentes externas.
 
-**Estado:** el dominio modela la oferta de LinkedIn, los criterios, el filtro de exclusión, la deduplicación por ID de LinkedIn, el presupuesto de volumen con sus topes duros, el ritmo humano, las señales de riesgo de una página, las URLs de búsqueda y la extracción de tarjetas y del detalle de oferta a partir del HTML. La aplicación tiene el freno (`RunBrake`), los puertos de bloqueo, de log, de sesión y de página de navegador, y el puerto `OfferSource`. La infraestructura lee `criteria.yaml`, abre y cierra la sesión de Chrome (`ChromeSession`), espera de verdad (`pause`), guarda el bloqueo y el log en `data/` y recoge ofertas de LinkedIn (`LinkedInOfferSource`). Nada cablea todavía la recolección, el ritmo humano ni el freno a un flujo diario: salvo el modo «primer login», ningún comando los ejecuta. El modelo de puntuación y la presentación no existen, así que el proyecto todavía no puntúa ofertas ni entrega la lista diaria.
+**Estado:** LinkedIn, InfoJobs y los tableros públicos de Greenhouse, Lever y Ashby implementan el mismo puerto de ofertas. El dominio aplica los filtros existentes, calcula seis subpuntuaciones deterministas y la aplicación conserva un top 5 estable. Un publicador hace upsert del resultado en Notion sin enviar descripciones ni datos de recruiters. Las piezas se pueden montar desde `job_helper.composition`, pero todavía no hay CLI ni notebook que ejecute el flujo diario, ni estado de candidaturas o memoria semántica.
 
 ## Puesta en marcha
 
@@ -14,6 +14,7 @@ cd job-helper
 uv sync
 apm install --frozen
 cp .env.example .env
+cp sources.example.yaml sources.yaml
 ```
 
 Rellena `GITHUB_TOKEN` en `.env`. `OLLAMA_BASE_URL` y `OLLAMA_MODEL` no hacen falta todavía: el proyecto no usa el modelo local. Después ejecuta `/configure-models` en Claude Code.
@@ -29,14 +30,15 @@ uv run lint-imports
 
 ## Perfil y criterios
 
-El repositorio guarda solo plantillas con datos ficticios: `profile.example.md` (texto libre con tu perfil) y `criteria.example.yaml` (criterios de búsqueda, exclusiones y rúbrica). Cópialas a los ficheros reales y rellénalas en local:
+El repositorio guarda solo plantillas con datos ficticios: `profile.example.md` (texto libre con tu perfil), `criteria.example.yaml` (criterios, exclusiones y rúbrica) y `sources.example.yaml` (fuentes externas). Cópialas a los ficheros reales y rellénalas en local:
 
 ```bash
 cp profile.example.md profile.md
 cp criteria.example.yaml criteria.yaml
+cp sources.example.yaml sources.yaml
 ```
 
-`.gitignore` deja fuera `profile.md` y `criteria.yaml`, así que `git status` no los muestra. Edita siempre las copias, nunca las plantillas. Ver también [Límites](#límites).
+`.gitignore` deja fuera `profile.md`, `criteria.yaml` y `sources.yaml`, así que `git status` no los muestra. Edita siempre las copias, nunca las plantillas. Ver también [Límites](#límites).
 
 ### Cómo se lee `criteria.yaml`
 
@@ -46,6 +48,7 @@ Claves que fijan el contrato de la plantilla:
 
 - `accepted_languages` (primer nivel, obligatorio): idiomas que la oferta puede exigir sin descartarse. Es la fuente del filtro de idioma.
 - `modality` en cada búsqueda: un valor (`remote`, `hybrid`, `onsite` o `unknown`) o una lista no vacía de ellos. En `preferences`, `modality` sigue siendo un único valor.
+- `preferences.desired_seniority`: nivel deseado obligatorio (`junior`, `mid` o `senior`).
 - `exclusions.required_languages`: ya no define los idiomas aceptados. La plantilla lo deja vacío.
 
 Si ya tienes un `criteria.yaml`, añade `accepted_languages` y vacía `exclusions.required_languages`; sin `accepted_languages`, `find_criteria` falla con `content_invalid` y el campo `accepted_languages`.
@@ -106,6 +109,26 @@ La recolección lee de cada oferta el nombre y el cargo de las personas reclutad
 - **Conservación:** el dato solo vive en memoria durante la ejecución. No se escribe en disco, ni en el log, ni en mensajes de error, y no se envía a ningún servicio.
 - **Derechos:** al no guardarse nada, no queda copia que acceder, rectificar o suprimir. Cualquier persona afectada puede dirigirse a mí como responsable del repositorio.
 
+## Fuentes externas
+
+`sources.yaml` activa InfoJobs y enumera los tableros públicos de empresas. `InfoJobsOfferSource` usa la API oficial con autenticación de aplicación; rellena `INFOJOBS_CLIENT_ID` e `INFOJOBS_CLIENT_SECRET` en `.env`. `AtsOfferSource` admite Greenhouse, Lever y Ashby con un `organization` explícito por empresa. Solo lee vacantes públicas: no descubre empresas, no accede a ofertas internas y no envía candidaturas.
+
+Indeed no está activo: su documentación pública no ofrece una API abierta de búsqueda para candidatos equivalente a InfoJobs. El proyecto no sustituye esa ausencia por scraping encubierto o dependiente de HTML.
+
+Cada oferta tiene una clave global `<source>:<external_id>`. `CompositeOfferSource` combina fuentes en orden y deduplica por esa clave y por URL canónica. Los adaptadores aplican `exclude_offer` antes y después de leer el detalle.
+
+## Scoring y top 5
+
+`score_offer` calcula, sin modelos ni azar, `stack_fit`, `seniority`, `modality_and_location`, `salary`, `company_trust` y `company_size`. El total usa los pesos de `criteria.yaml` y redondeo entero. `select_daily_shortlist` vuelve a aplicar los filtros, descarta lo que no alcanza `fit_threshold`, ordena de mayor a menor y conserva el orden original en empates; nunca devuelve más de cinco.
+
+Los términos del stack salen de las secciones «Dominado» y «En aprendizaje» de `profile.md`. Los dominados pesan 1 y los que están en aprendizaje, 0,7.
+
+## Publicación en Notion
+
+`NotionShortlistPublisher` publica únicamente el top 5 ya puntuado. Configura `NOTION_API_TOKEN` y `NOTION_DATA_SOURCE_ID` en `.env` y comparte la base con esa integración. La clave `fecha:source:external_id` hace que repetir una ejecución actualice la fila en vez de duplicarla.
+
+Notion recibe título, empresa, ubicación, modalidad, fuente, URL, posición, total, seis subpuntuaciones y señales de confianza. No recibe el perfil, la descripción completa, `hiring_contact`, cookies ni secretos. La página personal creada para este proyecto está en `AI ENGINEER / JOB SEARCH / Job Helper · Top 5 diario`.
+
 ## Cómo se trabaja
 
 El proyecto usa [delivery-workflow](https://github.com/venturars/delivery-workflow) en simple mode: los cambios van en `staging`, una tarea cada vez, y llegan a `main` con una pull request.
@@ -113,6 +136,6 @@ El proyecto usa [delivery-workflow](https://github.com/venturars/delivery-workfl
 ## Límites
 
 - Las pausas aleatorias evitan un ritmo de intervalos fijos, pero no se oculta la automatización ante LinkedIn.
-- El perfil, los criterios y los resultados se quedan en tu ordenador, fuera de git.
+- El perfil, los criterios y la configuración de fuentes se quedan fuera de git. El resumen del top 5 sale a Notion solo cuando se configura y ejecuta el publicador.
 
 La organización del código está en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

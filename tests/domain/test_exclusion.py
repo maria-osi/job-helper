@@ -304,6 +304,7 @@ def test_modality_filter(
         locations=cities,
         salary=base.preferences.salary,
         modality=Modality.REMOTE,
+        desired_seniority=base.preferences.desired_seniority,
         company_size=base.preferences.company_size,
         company_trust_signals=base.preferences.company_trust_signals,
     )
@@ -362,6 +363,7 @@ def test_scoring_data_does_not_change_the_decision(
                 desired=base.preferences.salary.desired,
             ),
             modality=Modality.ONSITE,
+            desired_seniority="mid",
             company_size=(),
             company_trust_signals=(),
         ),
