@@ -16,7 +16,7 @@ apm install --frozen
 cp .env.example .env
 ```
 
-Rellena `GITHUB_TOKEN` en `.env`. `OLLAMA_BASE_URL` y `OLLAMA_MODEL` no hacen falta todavía: el proyecto aún no usa el modelo local. Después ejecuta `/configure-models` en Claude Code.
+Rellena `GITHUB_TOKEN` en `.env`. `OLLAMA_BASE_URL` y `OLLAMA_MODEL` no hacen falta todavía: el proyecto no usa el modelo local. Después ejecuta `/configure-models` en Claude Code.
 
 ## Comprobaciones
 
