@@ -1,23 +1,45 @@
 """Montaje del caso de uso de la lista diaria."""
 
 import random
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
-from job_helper.application.browser_session import BrowserPage
+from job_helper.application.browser_session import BrowserPage, BrowserSession
 from job_helper.application.build_daily_shortlist import Run, build_daily_shortlist
 from job_helper.application.run_brake import RunBrake
+from job_helper.domain.errors import DomainError
 from job_helper.domain.human_pacer import HumanPacer
 from job_helper.domain.scoring import ScoredOffer
 from job_helper.infrastructure.ai.mem0_memory import Mem0SemanticMemory
 from job_helper.infrastructure.ai.offer_state_store import SqliteOfferStateStore
-from job_helper.infrastructure.ai.settings import AiSettings
+from job_helper.infrastructure.ai.settings import (
+    AiConfigError,
+    AiSettings,
+    load_ai_settings,
+    validate_ai_settings,
+)
+from job_helper.infrastructure.browser.cdp_connector import PlaywrightCdpConnector
+from job_helper.infrastructure.browser.chrome_launcher import (
+    SubprocessChromeLauncher,
+    find_free_port,
+    is_port_free,
+)
+from job_helper.infrastructure.browser.chrome_session import (
+    ChromeSession,
+    ChromeSessionError,
+)
 from job_helper.infrastructure.browser.linkedin_offer_source import (
     LinkedInOfferSource,
 )
-from job_helper.infrastructure.storage.criteria_file import FileCriteriaSource
-from job_helper.infrastructure.storage.profile_file import FileProfileSource
+from job_helper.infrastructure.storage.criteria_file import (
+    CriteriaFileError,
+    FileCriteriaSource,
+)
+from job_helper.infrastructure.storage.profile_file import (
+    FileProfileSource,
+    ProfileFileError,
+)
 from job_helper.infrastructure.storage.run_block_file import RunBlockFile
 from job_helper.infrastructure.storage.run_log_file import RunLogFile
 
@@ -54,3 +76,65 @@ def build_daily_shortlist_service(
         memory=memory,
         new_run=new_run,
     )
+
+
+GENERIC_MESSAGE = "No se pudo completar la lista diaria. Revisa tu configuración."
+_KNOWN_ERRORS = (
+    DomainError,
+    CriteriaFileError,
+    ProfileFileError,
+    AiConfigError,
+    ChromeSessionError,
+)
+
+
+class DailyShortlistError(Exception):
+    """Fallo de la lista diaria; `message` es seguro para mostrar."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message = message
+
+
+def _default_session() -> BrowserSession:
+    return ChromeSession(
+        launcher=SubprocessChromeLauncher(),
+        connector=PlaywrightCdpConnector(),
+        find_port=find_free_port,
+        port_is_free=is_port_free,
+    )
+
+
+def list_daily_shortlist(
+    *,
+    environ: Mapping[str, str],
+    profile_path: Path,
+    criteria_path: Path,
+    data_dir: Path,
+    session_factory: Callable[[], BrowserSession] = _default_session,
+) -> tuple[ScoredOffer, ...]:
+    """Ejecuta la lista diaria para el notebook.
+
+    Valida la IA con `environ` antes de abrir Chrome y cierra la sesión
+    siempre. Toda excepción sale como `DailyShortlistError`.
+    """
+    try:
+        ai = load_ai_settings(environ)
+        validate_ai_settings(ai, data_dir)
+        session = session_factory()
+        try:
+            session.connect()
+            execute = build_daily_shortlist_service(
+                page=session.page(),
+                profile_path=profile_path,
+                criteria_path=criteria_path,
+                data_dir=data_dir,
+                ai=ai,
+            )
+            return execute()
+        finally:
+            session.close()
+    except _KNOWN_ERRORS as error:
+        raise DailyShortlistError(str(error)) from None
+    except Exception:
+        raise DailyShortlistError(GENERIC_MESSAGE) from None

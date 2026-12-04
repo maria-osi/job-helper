@@ -8,7 +8,7 @@ Fecha: 2026-12-04.
 | Activo | Dónde está | Por qué importa |
 | --- | --- | --- |
 | Sesión de LinkedIn (cookie `li_at` y perfil de Chrome dedicado) | `.job-helper/chrome-profile`, fuera de git | Da acceso a la cuenta de LinkedIn de la persona |
-| `OPENCODE_API_KEY` y `GITHUB_TOKEN` | `.env`, fuera de git | Dan acceso a la API de embeddings y al repositorio |
+| `AI_API_KEY` y `GITHUB_TOKEN` | `.env`, fuera de git | Dan acceso a la API de embeddings y al repositorio |
 | Perfil y criterios | `profile.md` y `criteria.yaml`, fuera de git | Son datos personales de la persona usuaria y salen en parte a la API |
 | Estado de ofertas, memoria semántica, log de ejecuciones y fichero de bloqueo | `data/`, fuera de git | Guardan qué ofertas se vieron, descripciones, vectores y señales de riesgo |
 | Cuenta de LinkedIn | LinkedIn | Un patrón de uso sospechoso puede limitarla o cerrarla |
@@ -22,7 +22,7 @@ Fuente: docs/CONSTITUTION.md; README.md; .gitignore; entrevista (2026-12-04), is
 | --- | --- | --- |
 | Persona usuaria | Total, en su ordenador | Ver sus cinco ofertas diarias |
 | LinkedIn | Ve las páginas que se cargan y su ritmo | Detectar automatización y proteger la plataforma |
-| API de OpenCode y sus subencargados (por ejemplo OpenAI) | Reciben el perfil y las descripciones de ofertas | Prestar el servicio de embeddings |
+| API de IA configurada y sus subencargados (por ejemplo OpenAI) | Reciben el perfil y las descripciones de ofertas | Prestar el servicio de embeddings |
 | Autoras y autores de ofertas | Controlan el texto de las descripciones | Pueden incluir texto malicioso o engañoso |
 | Otro proceso o persona con acceso a la máquina | Lectura de ficheros locales | Robar sesión, claves o datos |
 | Dependencias de terceros | Se ejecutan en el proceso | Un paquete comprometido leería datos y claves |
@@ -49,7 +49,7 @@ Fuente: README.md; pyproject.toml; entrevista (2026-12-04), issues #11 a #13
 ## Riesgo residual
 
 - LinkedIn puede detectar la automatización: el proyecto no oculta que usa un navegador controlado, y las pausas solo evitan un ritmo de intervalos fijos.
-- El contrato de encargo con la API de OpenCode, sus subencargados y las transferencias internacionales están pendientes de verificar.
+- El contrato de encargo con la API de IA configurada, sus subencargados y las transferencias internacionales están pendientes de verificar.
 - El cifrado del disco y el acceso físico a la máquina quedan fuera del proyecto.
 - La persona responsable acepta estos riesgos.
 

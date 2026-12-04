@@ -5,7 +5,7 @@ Reglamento (UE) 2024/1689, CELEX 32024R1689. Fecha: 2026-12-04.
 
 ## Sistema evaluado
 
-- **Descripción:** job-helper puntúa ofertas de LinkedIn de forma determinista, sin modelo, y entrega una lista diaria de hasta cinco. El único componente de IA (issue #13) son los embeddings `text-embedding-3-small` de la API de OpenCode, que Mem0 usa para una memoria semántica en un Qdrant local. Mem0 se llama sin inferencia, no extrae hechos y no genera texto. A la API solo van el texto del perfil y el título y la descripción de cada oferta guardada. El modelo es de un tercero: no hay modelo propio ni entrenamiento.
+- **Descripción:** job-helper puntúa ofertas de LinkedIn de forma determinista, sin modelo, y entrega una lista diaria de hasta cinco. El único componente de IA (issue #13) son los embeddings `text-embedding-3-small` de la API de IA configurada, que Mem0 usa para una memoria semántica en un Qdrant local. Mem0 se llama sin inferencia, no extrae hechos y no genera texto. A la API solo van el texto del perfil y el título y la descripción de cada oferta guardada. El modelo es de un tercero: no hay modelo propio ni entrenamiento.
 - **Rol de la persona responsable:** persona usuaria de un modelo de tercero en una actividad personal no profesional (su propia búsqueda de empleo). No es proveedora de ningún sistema de IA y no lo pone a disposición de nadie.
 
 Fuente: docs/CONSTITUTION.md, sección «Objetivo» y «Alcance»; pyproject.toml; `src/job_helper/infrastructure/ai/`; entrevista (2026-12-04)

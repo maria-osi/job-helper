@@ -18,7 +18,7 @@ Objetivo, alcance y principios: [docs/CONSTITUTION.md](docs/CONSTITUTION.md).
 - Lint: `uv run ruff check`
 - Formato: `uv run ruff format --check`
 - Fronteras entre capas: `uv run lint-imports`
-- Memoria semántica: Qdrant en `127.0.0.1:6334` con el volumen `data/mem0-qdrant` y las variables `OPENCODE_*` de `.env` (README, «Lista diaria y memoria»).
+- Memoria semántica: Qdrant en `127.0.0.1:6334` con el volumen `data/mem0-qdrant` y las variables `AI_*` de `.env` (README, «Lista diaria y memoria»).
 - Arranque: no hay todavía; el notebook llegará con la issue #14 (`uv run jupyter lab`).
 
 ## Cómo se trabaja
