@@ -7,7 +7,7 @@ Fecha: 2026-12-04.
 
 job-helper es una herramienta personal que cada día entrega hasta cinco ofertas de LinkedIn que encajan con el perfil de la persona usuaria. Lee LinkedIn en solo lectura desde un Chrome controlado, puntúa las ofertas con reglas fijas sobre el perfil y los criterios locales, recuerda el estado de cada oferta y muestra el resultado en un notebook. Se ejecuta en el ordenador de la persona, sin servidor.
 
-Hoy existen el dominio (oferta, criterios, filtro de exclusión, deduplicación, presupuesto de volumen y ritmo humano) y el lector de `criteria.yaml`. También existen la sesión de Chrome con un perfil dedicado y el puerto de depuración solo en 127.0.0.1, el modo manual de primer login, el freno, el bloqueo y el log por ejecución. La recolección de ofertas (`LinkedInOfferSource`, issue #12) navega con el freno y el presupuesto de volumen; ningún caso de uso la conecta todavía. La shortlist, la memoria y el notebook están previstos en las issues #13 y #14.
+El dominio puntúa cada oferta de 0 a 100 con seis subpuntuaciones y reglas fijas (palabras del perfil, nivel deseado, modalidad y ubicación, salario, confianza y tamaño de la empresa). El caso de uso `build_daily_shortlist` recoge ofertas con el freno y el presupuesto de volumen, descarta las ya vistas, rechazadas o solicitadas y devuelve hasta cinco. Guarda el perfil y esas ofertas en una memoria semántica local y las marca `visto`. `build_purge_old_offers` suprime a mano las ofertas con más de 30 días y 5 años de bloqueo. Ningún comando ni interfaz los lanza todavía; el notebook está previsto en la issue #14.
 
 Fuente: README.md; docs/ARCHITECTURE.md; entrevista (2026-12-04), issues #11 a #14
 
@@ -21,13 +21,11 @@ Fuente: docs/CONSTITUTION.md, sección «Alcance»; entrevista (2026-12-04)
 
 ## Modelos y datos
 
-- **Modelos:** ninguno hoy. Previsto (issue #13): `text-embedding-3-small`, de un tercero, a través de la API de OpenCode, para los embeddings de la memoria semántica con Mem0. Mem0 se llama sin inferencia y no extrae hechos.
+- **Modelos:** `text-embedding-3-small`, de un tercero, a través de la API de OpenCode, solo para los embeddings de la memoria semántica con Mem0. Mem0 se llama sin inferencia, no extrae hechos y no se usa el modelo de chat que su configuración exige (`OPENCODE_CHAT_MODEL`).
 - **Datos:** el perfil y los criterios que escribe la persona; las ofertas públicas de LinkedIn que lee con su sesión. No hay datos de entrenamiento ni modelo propio, así que no hay `model-card` ni `data-card`.
-- **Almacenamiento:** `data/` en local, un SQLite para el estado y un Qdrant local en 127.0.0.1 para los vectores.
+- **Almacenamiento:** `data/` en local: un SQLite para el estado (`offer-state.sqlite`), el historial de Mem0 y un Qdrant propio en `127.0.0.1:6334` con datos en `data/mem0-qdrant` para los vectores. `saved_at` marca cuándo se guardó cada oferta.
 
-Fuente: pyproject.toml (sin dependencias de IA hoy); entrevista (2026-12-04), issue #13
-
-> **Hueco:** el uso de embeddings aún no existe en el código.
+Fuente: pyproject.toml; `src/job_helper/infrastructure/ai/`; entrevista (2026-12-04), issue #13
 
 ## Evaluación
 
@@ -37,17 +35,17 @@ Fuente: pyproject.toml (sin dependencias de IA hoy); entrevista (2026-12-04), is
 
 Fuente: AGENTS.md, sección «Comandos»; docs/CONSTITUTION.md, sección «Principios»; entrevista (2026-12-04)
 
-> **Hueco:** no hay métrica de calidad de la puntuación (por ejemplo, cuántas ofertas de la lista la persona considera útiles). Hay que definirla cuando exista la shortlist.
+> **Hueco:** no hay métrica de calidad de la puntuación (por ejemplo, cuántas ofertas de la lista la persona considera útiles). Hay que definirla antes de usar la shortlist con datos reales.
 
 ## Limitaciones y riesgos
 
 - La puntuación depende de la calidad del perfil y los criterios y de lo que LinkedIn muestre en cada página, sin garantías de que haya cinco ofertas buenas cada día.
 - El HTML de LinkedIn puede cambiar y romper la extracción. Las reglas evitan depender de clases CSS, pero no son inmunes.
 - LinkedIn puede detectar la automatización. El freno para la ejecución y exige desbloqueo manual.
+- La memoria de ofertas solo se escribe: la lista no la lee. Una oferta pasados 30 días queda bloqueada y fuera del flujo normal, y a los 5 años de bloqueo solo desaparece si la persona ejecuta el borrado manual. El plazo de 5 años es una decisión del proyecto, no un plazo legal verificado.
+- El envío del perfil y de las descripciones a la API de OpenCode depende de un contrato de encargo que la persona responsable aún no ha confirmado.
 - El sistema no toma decisiones sobre personas: puntúa ofertas. Clasificación del AI Act, riesgos de datos y amenazas en [docs/ai-act.md](ai-act.md), [docs/dpia.md](dpia.md) y [docs/security.md](security.md).
 
 Fuente: README.md, sección «Límites»; docs/ai-act.md; docs/dpia.md; docs/security.md
-
-> **Hueco:** las limitaciones de la memoria semántica (por ejemplo, ofertas obsoletas de más de 30 días) se documentarán al implementar la issue #13.
 
 Documento orientativo: no certifica cumplimiento ni es asesoramiento jurídico.

@@ -119,7 +119,7 @@ def test_playwright_outside_browser_is_rejected(project: Path, module: str) -> N
 def test_playwright_inside_browser_is_allowed(project: Path, module: str) -> None:
     append_import(project, module, "import playwright")
     if module not in PACKAGE_MODULES:
-        append_import(project, "job_helper.composition", f"import {module}")
+        append_import(project, "job_helper.bootstrap", f"import {module}")
     result = lint(project)
     assert result.returncode == 0, result.stdout
 
@@ -147,7 +147,7 @@ def test_ai_libraries_inside_ai_are_allowed(
 ) -> None:
     append_import(project, module, f"import {library}")
     if module not in PACKAGE_MODULES:
-        append_import(project, "job_helper.composition", f"import {module}")
+        append_import(project, "job_helper.bootstrap", f"import {module}")
     result = lint(project)
     assert result.returncode == 0, result.stdout
 
@@ -169,7 +169,7 @@ def test_yaml_outside_storage_is_rejected(project: Path, module: str) -> None:
 def test_yaml_inside_storage_is_allowed(project: Path, module: str) -> None:
     append_import(project, module, "import yaml")
     if module not in PACKAGE_MODULES:
-        append_import(project, "job_helper.composition", f"import {module}")
+        append_import(project, "job_helper.bootstrap", f"import {module}")
     result = lint(project)
     assert result.returncode == 0, result.stdout
 
@@ -178,12 +178,12 @@ OUTWARD = [
     ("job_helper.domain", "job_helper.application"),
     ("job_helper.domain", "job_helper.infrastructure"),
     ("job_helper.domain", ADAPTERS[0]),
-    ("job_helper.domain", "job_helper.composition"),
+    ("job_helper.domain", "job_helper.bootstrap"),
     ("job_helper.application", "job_helper.infrastructure"),
     ("job_helper.application", AI),
-    ("job_helper.application", "job_helper.composition"),
-    ("job_helper.infrastructure", "job_helper.composition"),
-    (STORAGE, "job_helper.composition"),
+    ("job_helper.application", "job_helper.bootstrap"),
+    ("job_helper.infrastructure", "job_helper.bootstrap"),
+    (STORAGE, "job_helper.bootstrap"),
 ]
 
 

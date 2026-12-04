@@ -16,6 +16,7 @@ from job_helper.domain.criteria import (
 from job_helper.domain.exclusion import ExclusionDecision, exclude_offer
 from job_helper.domain.job_offer import AnnualSalary, JobOffer
 from job_helper.domain.modality import Modality
+from job_helper.domain.seniority import Seniority
 
 OfferFactory = Callable[..., JobOffer]
 CriteriaFactory = Callable[..., Criteria]
@@ -304,6 +305,7 @@ def test_modality_filter(
         locations=cities,
         salary=base.preferences.salary,
         modality=Modality.REMOTE,
+        desired_seniority=base.preferences.desired_seniority,
         company_size=base.preferences.company_size,
         company_trust_signals=base.preferences.company_trust_signals,
     )
@@ -362,6 +364,7 @@ def test_scoring_data_does_not_change_the_decision(
                 desired=base.preferences.salary.desired,
             ),
             modality=Modality.ONSITE,
+            desired_seniority=Seniority.SENIOR,
             company_size=(),
             company_trust_signals=(),
         ),

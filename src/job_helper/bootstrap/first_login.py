@@ -1,4 +1,4 @@
-"""Raíz de composición: aquí se montan las dependencias concretas."""
+"""Apertura de Chrome para iniciar sesión a mano la primera vez."""
 
 from job_helper.infrastructure.browser.cdp_connector import PlaywrightCdpConnector
 from job_helper.infrastructure.browser.chrome_launcher import (

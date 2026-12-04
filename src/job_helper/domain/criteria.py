@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from .errors import fail
 from .modality import Modality
+from .seniority import Seniority
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -39,6 +40,7 @@ class Preferences:
     locations: tuple[str, ...]
     salary: SalaryPreference
     modality: Modality
+    desired_seniority: Seniority
     company_size: tuple[CompanySize, ...]
     company_trust_signals: tuple[str, ...]
 

@@ -6,13 +6,17 @@ readme = "README.md"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "jupyter>=1.1.1",
+    "langgraph>=1.2.25",
+    "langgraph-checkpoint-sqlite>=3.1.3",
+    "mem0ai>=2.2.1",
     "playwright>=1.65.2",
     "pydantic>=2.14.4",
     "pyyaml>=6.0.4",
+    "qdrant-client>=1.20.0",
 ]
 
 [project.scripts]
-job-helper-first-login = "job_helper.composition:first_login"
+job-helper-first-login = "job_helper.bootstrap:first_login"
 
 [build-system]
 requires = ["uv_build>=0.11.21,<0.12.0"]
@@ -43,7 +47,7 @@ include_external_packages = true
 name = "Las dependencias apuntan hacia el dominio"
 type = "layers"
 layers = [
-    "job_helper.composition",
+    "job_helper.bootstrap",
     "job_helper.infrastructure",
     "job_helper.application",
     "job_helper.domain",
@@ -82,14 +86,18 @@ ignore_imports = [
 unmatched_ignore_imports_alerting = "none"
 
 [[tool.importlinter.contracts]]
-name = "LangChain y LangGraph solo en ai"
+name = "LangChain, LangGraph, Mem0 y Qdrant solo en ai"
 type = "forbidden"
 source_modules = ["job_helper"]
-forbidden_modules = ["langchain", "langgraph"]
+forbidden_modules = ["langchain", "langgraph", "mem0", "qdrant_client"]
 ignore_imports = [
     "job_helper.infrastructure.ai -> langchain",
     "job_helper.infrastructure.ai.** -> langchain",
     "job_helper.infrastructure.ai -> langgraph",
     "job_helper.infrastructure.ai.** -> langgraph",
+    "job_helper.infrastructure.ai -> mem0",
+    "job_helper.infrastructure.ai.** -> mem0",
+    "job_helper.infrastructure.ai -> qdrant_client",
+    "job_helper.infrastructure.ai.** -> qdrant_client",
 ]
 unmatched_ignore_imports_alerting = "none"

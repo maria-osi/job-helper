@@ -27,6 +27,7 @@ from job_helper.domain.human_pacer import HumanPacer
 from job_helper.domain.modality import Modality
 from job_helper.domain.offer_detail import extract_offer_detail
 from job_helper.domain.risk import RiskSignal
+from job_helper.domain.seniority import Seniority
 from job_helper.infrastructure.browser.linkedin_offer_source import (
     LinkedInOfferSource,
 )
@@ -157,6 +158,7 @@ def make_criteria(
             locations=("Madrid",),
             salary=SalaryPreference(minimum=36000, desired=50000),
             modality=Modality.REMOTE,
+            desired_seniority=Seniority.MID,
             company_size=(CompanySize(minimum=11, maximum=50),),
             company_trust_signals=trust,
         ),
