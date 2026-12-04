@@ -1,6 +1,6 @@
 # job-helper
 
-Ayuda personal para la búsqueda de empleo: una lista diaria con las 5 ofertas de LinkedIn que mejor encajan con mi perfil.
+Ayuda personal para la búsqueda de empleo: una lista diaria con las cinco mejores ofertas de las fuentes configuradas.
 Python con uv, arquitectura en capas y un notebook como presentación.
 
 Objetivo, alcance y principios: [docs/CONSTITUTION.md](docs/CONSTITUTION.md).

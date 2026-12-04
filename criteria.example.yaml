@@ -32,6 +32,8 @@ preferences:
     desired: 50000
   # Modalidad preferida.
   modality: remote
+  # Nivel deseado: junior, mid o senior.
+  desired_seniority: mid
   # Tamaño de empresa en rangos de empleados, con minimum y maximum.
   company_size:
     - { minimum: 11, maximum: 50 }
@@ -44,7 +46,7 @@ preferences:
     - recruitment_agency_or_consultancy
     - repost
 # Exclusiones: criterios que la oferta no puede cumplir.
-# Una coincidencia descarta la oferta antes de llegar al modelo.
+# Una coincidencia descarta la oferta antes de puntuarla.
 exclusions:
   # Palabras que descartan la oferta si están en el título.
   title_words: ["prácticas"]
@@ -62,7 +64,7 @@ exclusions:
   sectors: ["juego de azar"]
   # Tipos de contrato que descartan la oferta.
   contract_types: ["autónomo"]
-# Rúbrica con la que el modelo puntúa la oferta; los pesos suman 100.
+# Rúbrica determinista con la que se puntúa la oferta; los pesos suman 100.
 rubric:
   # Encaje del stack con el perfil.
   stack_fit: 30

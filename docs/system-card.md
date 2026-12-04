@@ -5,9 +5,9 @@ Fecha: 2026-12-04.
 
 ## Descripción del sistema
 
-job-helper es una herramienta personal que cada día entrega hasta cinco ofertas de LinkedIn que encajan con el perfil de la persona usuaria. Lee LinkedIn en solo lectura desde un Chrome controlado, puntúa las ofertas con reglas fijas sobre el perfil y los criterios locales, recuerda el estado de cada oferta y muestra el resultado en un notebook. Se ejecuta en el ordenador de la persona, sin servidor.
+job-helper es una herramienta personal que selecciona hasta cinco ofertas de LinkedIn, InfoJobs y tableros públicos de empresas. Puntúa con reglas fijas y puede publicar el resumen en Notion. Se ejecuta en el ordenador de la persona, sin servidor.
 
-Hoy existen el dominio (oferta, criterios, filtro de exclusión, deduplicación, presupuesto de volumen y ritmo humano) y el lector de `criteria.yaml`. También existen la sesión de Chrome con un perfil dedicado y el puerto de depuración solo en 127.0.0.1, el modo manual de primer login, el freno, el bloqueo y el log por ejecución. La recolección de ofertas (`LinkedInOfferSource`, issue #12) navega con el freno y el presupuesto de volumen; ningún caso de uso la conecta todavía. La shortlist, la memoria y el notebook están previstos en las issues #13 y #14.
+Hoy existen los filtros, el scoring determinista, la selección del top 5, LinkedIn, InfoJobs, Greenhouse, Lever, Ashby y la salida idempotente de Notion. También existen la sesión de Chrome, el freno, el bloqueo y el log. El estado, la memoria semántica, la CLI y el notebook siguen pendientes.
 
 Fuente: README.md; docs/ARCHITECTURE.md; entrevista (2026-12-04), issues #11 a #14
 
@@ -22,7 +22,7 @@ Fuente: docs/CONSTITUTION.md, sección «Alcance»; entrevista (2026-12-04)
 ## Modelos y datos
 
 - **Modelos:** ninguno hoy. Previsto (issue #13): `text-embedding-3-small`, de un tercero, a través de la API de OpenCode, para los embeddings de la memoria semántica con Mem0. Mem0 se llama sin inferencia y no extrae hechos.
-- **Datos:** el perfil y los criterios que escribe la persona; las ofertas públicas de LinkedIn que lee con su sesión. No hay datos de entrenamiento ni modelo propio, así que no hay `model-card` ni `data-card`.
+- **Datos:** perfil y criterios locales; ofertas públicas de los portales configurados; y en Notion solo el resumen puntuado. No hay datos de entrenamiento ni modelo propio.
 - **Almacenamiento:** `data/` en local, un SQLite para el estado y un Qdrant local en 127.0.0.1 para los vectores.
 
 Fuente: pyproject.toml (sin dependencias de IA hoy); entrevista (2026-12-04), issue #13
@@ -37,7 +37,7 @@ Fuente: pyproject.toml (sin dependencias de IA hoy); entrevista (2026-12-04), is
 
 Fuente: AGENTS.md, sección «Comandos»; docs/CONSTITUTION.md, sección «Principios»; entrevista (2026-12-04)
 
-> **Hueco:** no hay métrica de calidad de la puntuación (por ejemplo, cuántas ofertas de la lista la persona considera útiles). Hay que definirla cuando exista la shortlist.
+> **Hueco:** no hay métrica de calidad de la puntuación (por ejemplo, cuántas ofertas del top 5 la persona considera útiles).
 
 ## Limitaciones y riesgos
 

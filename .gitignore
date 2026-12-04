@@ -17,6 +17,7 @@ __pycache__/
 # Datos personales y resultados: nunca al repositorio
 profile.md
 criteria.yaml
+sources.yaml
 data/
 output/
 

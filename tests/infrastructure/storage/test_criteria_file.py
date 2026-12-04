@@ -53,6 +53,7 @@ def document() -> dict[str, Any]:
             "locations": ["Madrid"],
             "salary": {"minimum": 36000, "desired": 50000},
             "modality": "remote",
+            "desired_seniority": "mid",
             "company_size": [
                 {"minimum": 11, "maximum": 50},
                 {"minimum": 51, "maximum": 200},
@@ -121,6 +122,7 @@ def test_example_template_loads_into_criteria() -> None:
     assert rubric.company_trust == 15
     assert rubric.company_size == 10
     assert criteria.preferences.modality == Modality.REMOTE
+    assert criteria.preferences.desired_seniority == "mid"
     assert criteria.preferences.company_size == (
         CompanySize(minimum=11, maximum=50),
         CompanySize(minimum=51, maximum=200),
@@ -301,6 +303,26 @@ def test_missing_nested_field_names_indexed_path(
 
     assert error.reason == "content_invalid"
     assert error.field == "searches[0].posted_within"
+
+
+def test_missing_desired_seniority_names_field(
+    tmp_path: Path, document: dict[str, Any]
+) -> None:
+    del document["preferences"]["desired_seniority"]
+
+    error = load_error(write_document(tmp_path / "c.yaml", document))
+
+    assert error.reason == "content_invalid"
+    assert error.field == "preferences.desired_seniority"
+
+
+def test_invalid_desired_seniority_fails_domain_rule(
+    tmp_path: Path, document: dict[str, Any]
+) -> None:
+    document["preferences"]["desired_seniority"] = "lead"
+
+    with pytest.raises(ValueError, match="desired_seniority"):
+        find_criteria(write_document(tmp_path / "c.yaml", document))
 
 
 @pytest.mark.parametrize(

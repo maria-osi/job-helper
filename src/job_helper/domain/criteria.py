@@ -39,8 +39,13 @@ class Preferences:
     locations: tuple[str, ...]
     salary: SalaryPreference
     modality: Modality
+    desired_seniority: str
     company_size: tuple[CompanySize, ...]
     company_trust_signals: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        if self.desired_seniority not in {"junior", "mid", "senior"}:
+            raise ValueError("desired_seniority no es válido")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from .modality import Modality
+from .offer_origin import OfferOrigin
 
 
 class TrustSignal(StrEnum):
@@ -29,6 +30,8 @@ class JobOffer:
     company: str
     modality: Modality
     url: str
+    source: OfferOrigin = OfferOrigin.LINKEDIN
+    external_id: str | None = None
     location: str | None = None
     description: str | None = None
     salary: AnnualSalary | None = None
@@ -38,3 +41,18 @@ class JobOffer:
     hiring_contact: str | None = None
     company_trust_signals: tuple[TrustSignal, ...] = ()
     company_size: tuple[int, int] | None = None
+
+    @property
+    def source_id(self) -> str:
+        """Identificador de la oferta dentro de su fuente.
+
+        `linkedin_id` se conserva durante la migración para no romper #12. Las
+        fuentes nuevas rellenan también `external_id` y el resto del código usa
+        esta propiedad común.
+        """
+        return self.external_id or self.linkedin_id
+
+    @property
+    def identity(self) -> str:
+        """Clave global estable para deduplicación y persistencia."""
+        return f"{self.source.value}:{self.source_id}"
