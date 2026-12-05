@@ -1,5 +1,7 @@
 """`list_daily_shortlist` con dobles de sesión y de servicio, sin red ni navegador."""
 
+import asyncio
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -167,3 +169,104 @@ def test_unknown_error_is_generic_and_leaks_nothing(
     assert SENSITIVE not in str(error.value)
     assert error.value.__cause__ is None
     assert error.value.__suppress_context__ is True
+
+
+def test_default_session_paths_come_from_data_dir_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    created: list[dict[str, Any]] = []
+
+    def build(**kwargs: Any) -> object:
+        created.append(kwargs)
+        return object()
+
+    monkeypatch.setattr(module, "ChromeSession", build)
+    notebooks = tmp_path / "notebooks"
+    notebooks.mkdir()
+    monkeypatch.chdir(notebooks)
+    data_dir = tmp_path / "data"
+
+    module._default_session(data_dir)
+
+    assert len(created) == 1
+    assert created[0]["profile_dir"] == tmp_path / ".job-helper" / "chrome-profile"
+    assert created[0]["data_dir"] == data_dir
+    assert list(notebooks.iterdir()) == []
+
+
+def test_default_session_is_used_without_session_factory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    received: list[Path] = []
+    session = FakeSession()
+
+    def default(data_dir: Path) -> FakeSession:
+        received.append(data_dir)
+        return session
+
+    monkeypatch.setattr(module, "_default_session", default)
+    use_service(monkeypatch, lambda: ())
+
+    list_daily_shortlist(
+        environ=VALID_ENV,
+        profile_path=tmp_path / "profile.md",
+        criteria_path=tmp_path / "criteria.yaml",
+        data_dir=tmp_path / "data",
+    )
+
+    assert received == [tmp_path / "data"]
+    assert session.closed == 1
+
+
+def test_runs_session_in_thread_without_running_loop(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: dict[str, Any] = {}
+
+    def has_loop() -> bool:
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return False
+        return True
+
+    class ThreadSession(FakeSession):
+        def connect(self) -> None:
+            seen["connect"] = (threading.get_ident(), has_loop())
+
+        def close(self) -> None:
+            seen["close"] = (threading.get_ident(), has_loop())
+
+    def execute() -> tuple[str, ...]:
+        seen["execute"] = (threading.get_ident(), has_loop())
+        return ("ok",)
+
+    use_service(monkeypatch, execute)
+
+    async def inside_loop() -> tuple[Any, int]:
+        return call(tmp_path, VALID_ENV, ThreadSession()), threading.get_ident()
+
+    result, caller = asyncio.run(inside_loop())
+
+    assert result == ("ok",)
+    assert set(seen) == {"connect", "execute", "close"}
+    thread_ids = {ident for ident, _ in seen.values()}
+    assert len(thread_ids) == 1
+    assert caller not in thread_ids
+    assert not any(loop for _, loop in seen.values())
+
+
+def test_event_loop_error_reaches_notebook_as_daily_shortlist_error(
+    tmp_path: Path,
+) -> None:
+    class LoopSession(FakeSession):
+        def connect(self) -> None:
+            raise ChromeSessionError("event_loop")
+
+    session = LoopSession()
+
+    with pytest.raises(DailyShortlistError) as error:
+        call(tmp_path, VALID_ENV, session)
+
+    assert error.value.message == str(ChromeSessionError("event_loop"))
+    assert session.closed == 1

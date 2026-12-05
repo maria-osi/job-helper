@@ -24,6 +24,9 @@ _MESSAGES = {
     "process_exited": "Chrome terminó nada más arrancar.",
     "port_unavailable": "No se encontró un puerto libre para Chrome.",
     "cdp_failed": "No se pudo conectar con Chrome.",
+    "event_loop": (
+        "Playwright no puede arrancar con un bucle asyncio en marcha en este hilo."
+    ),
     "webdriver_detected": "Chrome se anuncia como automatizado (navigator.webdriver).",
     "session_missing": (
         "No hay sesión de LinkedIn en el perfil dedicado: "
@@ -36,8 +39,8 @@ class ChromeSessionError(Exception):
     """Error técnico de la sesión de Chrome.
 
     `reason` es uno de `chrome_not_found`, `process_exited`,
-    `port_unavailable`, `cdp_failed`, `webdriver_detected` y
-    `session_missing`. La causa original va en `__cause__`.
+    `port_unavailable`, `cdp_failed`, `event_loop`, `webdriver_detected`
+    y `session_missing`. La causa original va en `__cause__`.
     """
 
     def __init__(self, reason: str) -> None:
@@ -90,7 +93,8 @@ class ChromeSession(BrowserSession):
     El lanzador, el conector y las funciones de puerto se inyectan para
     sustituirlos en los tests. `connect` espera hasta `ready_polls` veces,
     con `poll_interval` segundos entre una y otra, a que Chrome acepte la
-    conexión.
+    conexión. `profile_dir` y `data_dir` los entrega la raíz de composición:
+    no hay valores por defecto relativos al directorio de trabajo.
     """
 
     def __init__(
@@ -100,8 +104,8 @@ class ChromeSession(BrowserSession):
         connector: CdpConnector,
         find_port: Callable[[], int],
         port_is_free: Callable[[int], bool],
-        profile_dir: Path = Path(".job-helper/chrome-profile"),
-        data_dir: Path = Path("data"),
+        profile_dir: Path,
+        data_dir: Path,
         max_attempts: int = 3,
         ready_polls: int = 50,
         poll_interval: float = 0.2,
@@ -211,6 +215,8 @@ class ChromeSession(BrowserSession):
                 return None
             try:
                 return self._connector.connect(port)
+            except ChromeSessionError:
+                raise
             except Exception as error:
                 last_error = error
                 self._wait(self._poll_interval)

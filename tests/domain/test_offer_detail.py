@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from job_helper.domain.job_offer import TrustSignal
+from job_helper.domain.modality import Modality
 from job_helper.domain.offer_detail import OfferDetail, extract_offer_detail
 
 FIXTURES = Path(__file__).parent.parent / "fixtures"
@@ -101,11 +102,97 @@ def test_contact_heading_ignores_case_and_accents() -> None:
     assert detail.hiring_contact == "Persona Inventada"
 
 
-def test_english_heading_is_not_recognized() -> None:
+def test_english_headings_are_recognized() -> None:
     detail = _detail(
         "<h2>Description</h2><p>Texto</p>"
         "<h2>Meet the hiring team</h2><p>Persona Inventada</p>"
     )
+
+    assert detail.description == "Texto"
+    assert detail.hiring_contact == "Persona Inventada"
+
+
+def test_linkedin_spanish_headings() -> None:
+    detail = extract_offer_detail(_fixture("offer_detail_linkedin_es.html"))
+
+    assert detail.description == (
+        "Primera línea de la descripción.\nSegunda línea de la descripción."
+    )
+    assert detail.hiring_contact == "Ana Ficticia, Responsable de talento"
+
+
+def test_linkedin_english_headings() -> None:
+    detail = extract_offer_detail(_fixture("offer_detail_linkedin_en.html"))
+
+    assert detail.description == (
+        "First line of the description.\nSecond line of the description."
+    )
+    assert detail.hiring_contact == "Luis Inventado, Recruiter"
+
+
+@pytest.mark.parametrize("heading", ["Acerca del empleo", "About the job"])
+def test_description_heading_with_list_items(heading: str) -> None:
+    detail = _detail(f"<h2>{heading}</h2><ul><li>Uno</li><li>Dos</li></ul>")
+
+    assert detail.description == "Uno\nDos"
+
+
+@pytest.mark.parametrize(
+    "heading", ["ACERCA DEL EMPLEO", "acerca del empleo", "ABOUT THE JOB"]
+)
+def test_new_description_headings_ignore_case_and_accents(heading: str) -> None:
+    assert _detail(f"<h2>{heading}</h2><p>Texto</p>").description == "Texto"
+
+
+def test_premium_promo_heading_does_not_enter_description() -> None:
+    detail = _detail(
+        "<h2>Usa la IA para evaluar cómo encajarías</h2><p>Promo ficticia</p>"
+        "<h2>Acerca del empleo</h2><p>Texto</p>"
+    )
+
+    assert detail.description == "Texto"
+
+
+def test_unrecognized_heading_cuts_description_in_new_headings() -> None:
+    detail = _detail(
+        "<h2>About the job</h2><p>Dentro</p>"
+        "<h2>Usa la IA para evaluar cómo encajarías</h2><p>Fuera</p>"
+    )
+
+    assert detail.description == "Dentro"
+
+
+def test_similar_unrecognized_heading_is_not_a_description() -> None:
+    detail = _detail("<h2>Acerca de la empresa</h2><p>Texto</p>")
+
+    assert detail.description is None
+
+
+def test_heading_decides_section_not_text_language() -> None:
+    detail = _detail(
+        "<h2>Acerca del empleo</h2><p>We are looking for a data analyst.</p>"
+        "<h2>About the job</h2><p>Buscamos una persona analista.</p>"
+    )
+
+    assert detail.description == "We are looking for a data analyst."
+
+
+def test_english_heading_with_spanish_text() -> None:
+    detail = _detail("<h2>About the job</h2><p>Buscamos una persona analista.</p>")
+
+    assert detail.description == "Buscamos una persona analista."
+
+
+def test_repeated_heading_in_other_language_counts_only_first() -> None:
+    detail = _detail(
+        "<h2>Acerca del empleo</h2><p>Primera</p><h2>About the job</h2><p>Segunda</p>"
+    )
+
+    assert detail.description == "Primera"
+
+
+def test_missing_new_headings_give_none() -> None:
+    detail = _detail("<p>Texto suelto</p><h2>Más ofertas</h2><p>Otra</p>")
 
     assert detail.description is None
     assert detail.hiring_contact is None
@@ -259,3 +346,68 @@ def test_hidden_text_is_not_used() -> None:
 
     assert detail.company_trust_signals == ()
     assert detail.company_size is None
+
+
+def test_linkedin_fixture_modality_location_and_description() -> None:
+    detail = extract_offer_detail(_fixture("offer_detail_linkedin_chips.html"))
+
+    assert detail.modality is Modality.REMOTE
+    assert detail.location == "Ciudad Inventada, Región Falsa"
+    assert detail.description == (
+        "Remote\n"
+        "Descripción ficticia escrita en otro idioma de la interfaz.\n"
+        "Second fictional line in English."
+    )
+    assert "Premium" not in (detail.description or "")
+    assert detail.company_size is None
+    assert detail.company_trust_signals == ()
+
+
+def test_remote_line_inside_description_does_not_count() -> None:
+    detail = _detail(
+        "<span>Ciudad Falsa</span><span>3 solicitudes</span>"
+        "<h2>Acerca del empleo</h2><ul><li>Remote</li><li>Hybrid</li></ul>"
+    )
+
+    assert detail.modality is None
+    assert detail.location == "Ciudad Falsa"
+
+
+def test_missing_modality_and_location_are_none() -> None:
+    detail = extract_offer_detail(_fixture("offer_detail_linkedin_es.html"))
+
+    assert detail.modality is None
+    assert detail.location is None
+    assert detail.description is not None
+
+
+@pytest.mark.parametrize(
+    ("chip", "expected"),
+    [
+        ("En remoto", Modality.REMOTE),
+        ("Híbrido", Modality.HYBRID),
+        ("Presencial", Modality.ONSITE),
+        ("Remote", Modality.REMOTE),
+        ("Hybrid", Modality.HYBRID),
+        ("On-site", Modality.ONSITE),
+    ],
+)
+def test_modality_chip_values(chip: str, expected: Modality) -> None:
+    detail = _detail(f"<span>Ciudad Falsa</span><span>{chip}</span>")
+
+    assert detail.modality is expected
+
+
+@pytest.mark.parametrize(
+    "applicants",
+    [
+        "12 solicitudes",
+        "Más de 100 personas han hecho clic en «Solicitar»",
+        "34 applicants",
+        "Over 100 people clicked apply",
+    ],
+)
+def test_location_is_line_before_applicants(applicants: str) -> None:
+    detail = _detail(f"<span>Ciudad Falsa</span><span>{applicants}</span>")
+
+    assert detail.location == "Ciudad Falsa"

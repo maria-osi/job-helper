@@ -4,11 +4,17 @@ import re
 from dataclasses import dataclass
 
 from .job_offer import TrustSignal
+from .modality import Modality
 from .text_match import normalize
 from .visible_text import VisibleElement, visible_text
 
-DESCRIPTION_HEADING = "Descripción"
-HIRING_TEAM_HEADING = "Conoce al equipo de contratación"
+DESCRIPTION_HEADINGS = (
+    "Acerca del empleo",
+    "About the job",
+    "Descripción",
+    "Description",
+)
+HIRING_TEAM_HEADINGS = ("Conoce al equipo de contratación", "Meet the hiring team")
 
 _HEADING_TAGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 _NUMBER = r"\d[\d.,]*"
@@ -25,6 +31,21 @@ _TRUST_PATTERNS: tuple[tuple[TrustSignal, re.Pattern[str]], ...] = (
 _SIZE_RANGE = re.compile(
     rf"(?<!\w)({_NUMBER})\s*[-‐-―]\s*({_NUMBER})\s+empleados(?!\w)"
 )
+_MODALITY_TEXTS = {
+    "en remoto": Modality.REMOTE,
+    "remoto": Modality.REMOTE,
+    "remote": Modality.REMOTE,
+    "hibrido": Modality.HYBRID,
+    "hybrid": Modality.HYBRID,
+    "presencial": Modality.ONSITE,
+    "on-site": Modality.ONSITE,
+    "onsite": Modality.ONSITE,
+}
+_APPLICANTS = re.compile(
+    rf"^(?:{_NUMBER}\s+(?:solicitudes|applicants)"
+    rf"|mas\s+de\s+{_NUMBER}\s+personas\s+han\s+hecho\s+clic\s+en\b.*solicitar\b.*"
+    rf"|over\s+{_NUMBER}\s+people\s+clicked\s+apply)$"
+)
 _SIZE_SINGLE = re.compile(rf"(?<!\w)({_NUMBER})\s+empleados(?!\w)")
 
 
@@ -36,6 +57,8 @@ class OfferDetail:
     hiring_contact: str | None = None
     company_trust_signals: tuple[TrustSignal, ...] = ()
     company_size: tuple[int, int] | None = None
+    modality: Modality | None = None
+    location: str | None = None
 
 
 def _heading_of(element: VisibleElement) -> VisibleElement | None:
@@ -62,22 +85,44 @@ def _company_size(text: str) -> tuple[int, int] | None:
     return None
 
 
+def _modality(outside: list[str]) -> Modality | None:
+    for line in outside:
+        found = _MODALITY_TEXTS.get(normalize(line).strip())
+        if found is not None:
+            return found
+    return None
+
+
+def _location(outside: list[str]) -> str | None:
+    previous: str | None = None
+    for line in outside:
+        if not line:
+            continue
+        if _APPLICANTS.match(normalize(line).strip()):
+            return previous
+        previous = line
+    return None
+
+
 def extract_offer_detail(html: str) -> OfferDetail:
     """Extrae descripción, contacto, señales de confianza y tamaño del detalle.
 
     Un encabezado es un `h1` a `h6` visible. La descripción empieza en el
-    encabezado «Descripción» y el contacto en «Conoce al equipo de
-    contratación»; cada sección acaba en el siguiente encabezado. Los
+    encabezado «Acerca del empleo», «About the job», «Descripción» o
+    «Description», y el contacto en «Conoce al equipo de contratación» o
+    «Meet the hiring team»; cada sección acaba en el siguiente encabezado, y
+    otros encabezados (como la promoción de Premium) no abren sección. Los
     encabezados se reconocen por su texto, sin mayúsculas ni tildes. Las
     líneas visibles no vacías de la sección, recortadas, se unen con salto de
     línea (descripción) o con «, » (contacto); sin encabezado o sin líneas, el
     campo es `None`. Señales y tamaño salen del texto visible fuera de esas dos
-    secciones.
+    secciones. La modalidad es la primera línea fuera de ellas cuyo texto es
+    exactamente una modalidad conocida; la ubicación, la línea no vacía anterior
+    a la primera de solicitudes. Solo usa texto y etiquetas, nunca clases ni
+    atributos; sin coincidencia, `None`.
     """
-    targets = {
-        normalize(DESCRIPTION_HEADING): "description",
-        normalize(HIRING_TEAM_HEADING): "contact",
-    }
+    targets = {normalize(heading): "description" for heading in DESCRIPTION_HEADINGS}
+    targets |= {normalize(heading): "contact" for heading in HIRING_TEAM_HEADINGS}
     heading_lines: dict[VisibleElement, list[str]] = {}
     sections: dict[str, list[str]] = {}
     outside: list[str] = []
@@ -117,4 +162,6 @@ def extract_offer_detail(html: str) -> OfferDetail:
         else None,
         company_trust_signals=signals,
         company_size=_company_size(outside_text),
+        modality=_modality(outside),
+        location=_location(outside),
     )
