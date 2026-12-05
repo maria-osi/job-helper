@@ -55,6 +55,15 @@ def test_fixture_signals_and_size_come_from_outside_text() -> None:
     assert detail.company_size == (201, 500)
 
 
+def test_company_size_plus_sign() -> None:
+    plus = extract_offer_detail("<div><span>10001+ empleados</span></div>")
+    ranged = extract_offer_detail("<div><span>201-500 empleados</span></div>")
+
+    assert plus.company_size == (10001, 10001)
+    assert TrustSignal.EMPLOYEE_COUNT in plus.company_trust_signals
+    assert ranged.company_size == (201, 500)
+
+
 def test_empty_html_gives_empty_detail() -> None:
     assert extract_offer_detail("") == OfferDetail()
 
@@ -331,8 +340,8 @@ def test_size_with_thousands_separator() -> None:
     assert _detail("<p>2.500 empleados</p>").company_size == (2500, 2500)
 
 
-def test_open_ended_size_is_none() -> None:
-    assert _detail("<p>10.001+ empleados</p>").company_size is None
+def test_open_ended_size_is_its_own_number() -> None:
+    assert _detail("<p>10.001+ empleados</p>").company_size == (10001, 10001)
 
 
 def test_no_size_text_gives_none() -> None:
@@ -353,6 +362,7 @@ def test_linkedin_fixture_modality_location_and_description() -> None:
 
     assert detail.modality is Modality.REMOTE
     assert detail.location == "Ciudad Inventada, Región Falsa"
+    assert detail.location != "hace 3 horas"
     assert detail.description == (
         "Remote\n"
         "Descripción ficticia escrita en otro idioma de la interfaz.\n"
@@ -411,3 +421,27 @@ def test_location_is_line_before_applicants(applicants: str) -> None:
     detail = _detail(f"<span>Ciudad Falsa</span><span>{applicants}</span>")
 
     assert detail.location == "Ciudad Falsa"
+
+
+def test_description_ends_at_footer() -> None:
+    detail = extract_offer_detail(_fixture("offer_detail_footer_separator.html"))
+
+    assert detail.description == (
+        "Primera línea de la descripción.\nSegunda línea de la descripción."
+    )
+
+
+def test_location_skips_separator_line() -> None:
+    detail = extract_offer_detail(_fixture("offer_detail_footer_separator.html"))
+
+    assert detail.location == "Ciudad Inventada, Región Falsa"
+    assert detail.location != "hace 3 horas"
+
+
+def test_location_is_none_when_separator_comes_before_any_text() -> None:
+    detail = _detail(
+        "<span>·</span><span>hace 3 horas</span><span>·</span>"
+        "<span>12 solicitudes</span>"
+    )
+
+    assert detail.location is None

@@ -17,10 +17,11 @@ DESCRIPTION_HEADINGS = (
 HIRING_TEAM_HEADINGS = ("Conoce al equipo de contratación", "Meet the hiring team")
 
 _HEADING_TAGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
+_BOUNDARY_TAGS = frozenset({"footer", "nav", "aside"})
 _NUMBER = r"\d[\d.,]*"
 _TRUST_PATTERNS: tuple[tuple[TrustSignal, re.Pattern[str]], ...] = (
     (TrustSignal.VERIFIED_PAGE, re.compile(r"(?<!\w)(?:verificada|verified)(?!\w)")),
-    (TrustSignal.EMPLOYEE_COUNT, re.compile(rf"(?<!\w){_NUMBER}\s+empleados(?!\w)")),
+    (TrustSignal.EMPLOYEE_COUNT, re.compile(rf"(?<!\w){_NUMBER}\+?\s+empleados(?!\w)")),
     (TrustSignal.COMPANY_AGE, re.compile(r"(?<!\w)fundada\s+en\s+\d{4}(?!\d)")),
     (
         TrustSignal.RECRUITMENT_AGENCY_OR_CONSULTANCY,
@@ -46,7 +47,7 @@ _APPLICANTS = re.compile(
     rf"|mas\s+de\s+{_NUMBER}\s+personas\s+han\s+hecho\s+clic\s+en\b.*solicitar\b.*"
     rf"|over\s+{_NUMBER}\s+people\s+clicked\s+apply)$"
 )
-_SIZE_SINGLE = re.compile(rf"(?<!\w)({_NUMBER})\s+empleados(?!\w)")
+_SIZE_SINGLE = re.compile(rf"(?<!\w)({_NUMBER})\+?\s+empleados(?!\w)")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -68,6 +69,15 @@ def _heading_of(element: VisibleElement) -> VisibleElement | None:
             return current
         current = current.parent
     return None
+
+
+def _in_boundary(element: VisibleElement) -> bool:
+    current: VisibleElement | None = element
+    while current is not None:
+        if current.tag in _BOUNDARY_TAGS:
+            return True
+        current = current.parent
+    return False
 
 
 def _to_int(number: str) -> int:
@@ -100,6 +110,8 @@ def _location(outside: list[str]) -> str | None:
             continue
         if _APPLICANTS.match(normalize(line).strip()):
             return previous
+        if not any(char.isalnum() for char in line):
+            return previous
         previous = line
     return None
 
@@ -110,16 +122,19 @@ def extract_offer_detail(html: str) -> OfferDetail:
     Un encabezado es un `h1` a `h6` visible. La descripción empieza en el
     encabezado «Acerca del empleo», «About the job», «Descripción» o
     «Description», y el contacto en «Conoce al equipo de contratación» o
-    «Meet the hiring team»; cada sección acaba en el siguiente encabezado, y
-    otros encabezados (como la promoción de Premium) no abren sección. Los
+    «Meet the hiring team»; cada sección acaba en el siguiente encabezado o en
+    la primera línea visible dentro de un `footer`, `nav` o `aside`, y otros
+    encabezados (como la promoción de Premium) no abren sección. Los
     encabezados se reconocen por su texto, sin mayúsculas ni tildes. Las
     líneas visibles no vacías de la sección, recortadas, se unen con salto de
     línea (descripción) o con «, » (contacto); sin encabezado o sin líneas, el
     campo es `None`. Señales y tamaño salen del texto visible fuera de esas dos
     secciones. La modalidad es la primera línea fuera de ellas cuyo texto es
-    exactamente una modalidad conocida; la ubicación, la línea no vacía anterior
-    a la primera de solicitudes. Solo usa texto y etiquetas, nunca clases ni
-    atributos; sin coincidencia, `None`.
+    exactamente una modalidad conocida; la ubicación, entre las líneas
+    anteriores a la primera de solicitudes, la línea inmediatamente anterior
+    al primer separador (línea sin letras ni cifras, como «·») o, sin
+    separador, la última con alguna letra o cifra. Solo usa texto
+    y etiquetas, nunca clases ni atributos; sin coincidencia, `None`.
     """
     targets = {normalize(heading): "description" for heading in DESCRIPTION_HEADINGS}
     targets |= {normalize(heading): "contact" for heading in HIRING_TEAM_HEADINGS}
@@ -143,6 +158,8 @@ def extract_offer_detail(html: str) -> OfferDetail:
                 current_section = None
             continue
         current_heading = None
+        if _in_boundary(line.element):
+            current_section = None
         text = line.text.strip()
         if current_section is not None:
             if text:

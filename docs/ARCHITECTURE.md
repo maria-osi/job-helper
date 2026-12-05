@@ -55,7 +55,7 @@ Todas son del módulo `job_helper`.
 | `sanitize_url` | Quita consulta y fragmento, conserva solo `/jobs/search/` y `/jobs/view/<id>` numérico y reduce el resto de rutas a su primer segmento, para que ningún alias llegue al log | Dominio |
 | `build_search_urls` | Construye la URL de búsqueda de cada `Search`, sin repetidas | Dominio |
 | `extract_cards` | Extrae las tarjetas mínimas de una página de resultados, sin depender de clases CSS | Dominio |
-| `extract_offer_detail` | Extrae descripción, contacto, modalidad, ubicación, señales de confianza y tamaño de empresa del detalle (`OfferDetail`), con encabezados en español e inglés. Modalidad y ubicación salen solo de etiquetas y texto visible; sin coincidencia quedan `None`. Con la página sin scroll, tamaño de empresa, equipo de contratación y señales de confianza pueden seguir sin valor | Dominio |
+| `extract_offer_detail` | Extrae descripción, contacto, modalidad, ubicación, señales de confianza y tamaño de empresa del detalle (`OfferDetail`), con encabezados en español e inglés. Cada sección acaba en el siguiente encabezado o en la primera línea visible dentro de `footer`, `nav` o `aside`. Modalidad y ubicación salen solo de etiquetas y texto visible; la ubicación es la línea anterior al primer separador previo a las solicitudes (`None` si el separador va antes de cualquier texto) o, sin separador, la última línea con letra o cifra. Sin coincidencia quedan `None`. «N empleados» y «N+ empleados» dan tamaño `(N, N)` y señal `employee_count`. Equipo de contratación y las señales `verified_page`, `company_age`, `recruitment_agency_or_consultancy` y `repost` solo se leen si la página las muestra, sin verificar con una página que las traiga | Dominio |
 | `find_project_root` | Sube desde una ruta hasta el primer directorio con `pyproject.toml`; sin él, lanza `ProjectRootError` | Composición (`bootstrap`) |
 | `cap_limits` | Acota `Limits` a los topes duros de 3 búsquedas, 30 ofertas y 3 perfiles; un valor negativo vale 0 | Dominio |
 | `build_daily_shortlist` | Caso de uso: recoge, puntúa y devuelve hasta cinco ofertas nuevas; guarda el perfil y cada oferta puntuada en la memoria y en el catálogo y las marca `visto` | Aplicación |
@@ -82,7 +82,7 @@ Todas son del módulo `job_helper`.
 | `find_offers` | Entrada del notebook del chat: valida la configuración de Claude, ejecuta el caso de uso y convierte todo fallo en `FindOffersError` | Composición |
 | `OfferSource` | Puerto: `collect` devuelve las ofertas nuevas y el presupuesto final (`CollectionResult`) | Aplicación |
 | `RunBrake` | Frena la ejecución ante una señal y deja el bloqueo y el registro (`start`, `observe`, `finish`) | Aplicación |
-| `LinkedInOfferSource` | Implementa `OfferSource` sobre `BrowserPage`: busca, abre el detalle y consulta el freno en cada página | Infraestructura (`browser`) |
+| `LinkedInOfferSource` | Implementa `OfferSource` sobre `BrowserPage`: busca, abre el detalle con el mismo scroll por pasos que la búsqueda y consulta el freno en cada página | Infraestructura (`browser`) |
 | `find_criteria` | Lee `criteria.yaml`, lo valida y lo entrega como `Criteria` | Infraestructura (`storage`) |
 | `pause` | Espera el número de segundos que recibe | Infraestructura (`browser`) |
 | `connect` | Abre la sesión de Chrome con el perfil dedicado (`ChromeSession`, que recibe `profile_dir` y `data_dir` sin rutas por defecto) y comprueba que sigue iniciada | Infraestructura (`browser`) |

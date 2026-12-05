@@ -230,7 +230,7 @@ def test_order_per_search_and_per_detail() -> None:
         *["goto", "title", "wait"],
         *scrolls,
         "content",
-        *(["goto", "title", "content", "wait"] * 3),
+        *(["goto", "title", "wait", *scrolls, "content", "wait"] * 3),
     ]
     pacer = HumanPacer(random.Random(SEED))
     description = extract_offer_detail(DETAIL_HTML).description
@@ -242,6 +242,19 @@ def test_order_per_search_and_per_detail() -> None:
     assert result.budget.searches == 1
     assert result.budget.offers_opened == 3
     assert all(o.description == description for o in result.offers)
+
+
+def test_detail_is_scrolled_before_reading() -> None:
+    rig = make_rig(make_criteria())
+
+    rig.source.collect(make_criteria(), frozenset())
+
+    detail_events = rig.events[rig.events.index("content") + 1 :]
+    assert detail_events.count("scroll") == 3 * STEPS
+    assert rig.events.count("scroll") == 4 * STEPS
+    for start in range(0, len(detail_events), 5 + 2 * STEPS):
+        block = detail_events[start : start + 5 + 2 * STEPS]
+        assert block.index("scroll") < block.index("content")
 
 
 @pytest.mark.parametrize("where", ["search", "detail"])
