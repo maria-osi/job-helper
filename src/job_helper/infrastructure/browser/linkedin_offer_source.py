@@ -98,4 +98,6 @@ class LinkedInOfferSource:
             hiring_contact=detail.hiring_contact,
             company_trust_signals=detail.company_trust_signals,
             company_size=detail.company_size,
+            modality=detail.modality or card.modality,
+            location=detail.location or card.location,
         )

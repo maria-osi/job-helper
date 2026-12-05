@@ -2,6 +2,7 @@
 
 import random
 from collections.abc import Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -99,8 +100,14 @@ class DailyShortlistError(Exception):
         self.message = message
 
 
-def _default_session() -> BrowserSession:
+def _default_session(data_dir: Path) -> BrowserSession:
+    """Sesión de Chrome con las rutas de la raíz del proyecto.
+
+    Supone que `data_dir` es `<raíz>/data`: la raíz es su padre.
+    """
     return ChromeSession(
+        profile_dir=data_dir.parent / ".job-helper" / "chrome-profile",
+        data_dir=data_dir,
         launcher=SubprocessChromeLauncher(),
         connector=PlaywrightCdpConnector(),
         find_port=find_free_port,
@@ -114,17 +121,23 @@ def list_daily_shortlist(
     profile_path: Path,
     criteria_path: Path,
     data_dir: Path,
-    session_factory: Callable[[], BrowserSession] = _default_session,
+    session_factory: Callable[[], BrowserSession] | None = None,
 ) -> tuple[ScoredOffer, ...]:
     """Ejecuta la lista diaria para el notebook.
 
     Valida la IA con `environ` antes de abrir Chrome y cierra la sesión
-    siempre. Toda excepción sale como `DailyShortlistError`.
+    siempre, en un hilo propio sin bucle asyncio. Toda excepción sale como
+    `DailyShortlistError`.
     """
-    try:
+
+    def work() -> tuple[ScoredOffer, ...]:
         ai = load_ai_settings(environ)
         validate_ai_settings(ai, data_dir)
-        session = session_factory()
+        session = (
+            session_factory()
+            if session_factory is not None
+            else _default_session(data_dir)
+        )
         try:
             session.connect()
             execute = build_daily_shortlist_service(
@@ -137,6 +150,12 @@ def list_daily_shortlist(
             return execute()
         finally:
             session.close()
+
+    try:
+        # Hilo propio: Playwright síncrono no admite un bucle asyncio en marcha
+        # (el kernel de Jupyter lo tiene). Toda su vida ocurre en ese hilo.
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            return executor.submit(work).result()
     except _KNOWN_ERRORS as error:
         raise DailyShortlistError(str(error)) from None
     except Exception:

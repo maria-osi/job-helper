@@ -11,7 +11,7 @@ Referencia para ubicar el código. Todo existe, aunque `infrastructure/sources/`
 | Dominio | `src/job_helper/domain/` | Oferta, criterios, exclusión, puntuación, estado de oferta, oferta catalogada, consulta del chat (`OfferQuery`), búsqueda y resumen de ofertas, plazos de conservación, deduplicación, presupuesto de volumen, ritmo humano, señales de riesgo, URLs, extracción de HTML y errores. Solo biblioteca estándar |
 | Infraestructura | `src/job_helper/infrastructure/` | `browser/` (sesión de Chrome por CDP, espera real y `LinkedInOfferSource`), `storage/` (`criteria.yaml`, `profile.md`, bloqueo y log en `data/`, y el catálogo de ofertas `data/offer-catalog.sqlite` con `sqlite3`), `ai/` (estado de ofertas en SQLite, memoria con Mem0 y Qdrant, y los adaptadores de Claude con el SDK `anthropic`). `sources/` existe como paquete sin código |
 | Shared y Platform | Sin carpeta | Se crean cuando haga falta |
-| Raíz de composición | `src/job_helper/bootstrap/` | Único sitio que crea dependencias concretas y el único que importa `ai`, `storage` y `browser` a la vez. Expone `list_daily_shortlist`, `build_daily_shortlist_service`, `build_purge_old_offers_service`, `build_find_offers_service`, `find_offers` y `first_login` |
+| Raíz de composición | `src/job_helper/bootstrap/` | Único sitio que crea dependencias concretas y el único que importa `ai`, `storage` y `browser` a la vez. Con `bootstrap/project_root.py` (`find_project_root`, `ProjectRootError`) localiza la raíz del proyecto, y `list_daily_shortlist` ejecuta la sesión y la lista en un hilo propio sin bucle `asyncio`. Expone `list_daily_shortlist`, `build_daily_shortlist_service`, `build_purge_old_offers_service`, `build_find_offers_service`, `find_offers` y `first_login` |
 | Plantillas locales | `profile.example.md` y `criteria.example.yaml`, en la raíz | Fuera de las capas. `profile.md` y `criteria.yaml` no se versionan |
 | Pruebas | `tests/` | Árboles paralelos a `src/` (`domain/`, `application/`, `infrastructure/`) y, en la raíz, los tests de fronteras, de `.gitignore` y de plantillas |
 
@@ -55,7 +55,8 @@ Todas son del módulo `job_helper`.
 | `sanitize_url` | Quita consulta y fragmento, conserva solo `/jobs/search/` y `/jobs/view/<id>` numérico y reduce el resto de rutas a su primer segmento, para que ningún alias llegue al log | Dominio |
 | `build_search_urls` | Construye la URL de búsqueda de cada `Search`, sin repetidas | Dominio |
 | `extract_cards` | Extrae las tarjetas mínimas de una página de resultados, sin depender de clases CSS | Dominio |
-| `extract_offer_detail` | Extrae descripción, contacto, señales de confianza y tamaño de empresa del detalle (`OfferDetail`) | Dominio |
+| `extract_offer_detail` | Extrae descripción, contacto, modalidad, ubicación, señales de confianza y tamaño de empresa del detalle (`OfferDetail`), con encabezados en español e inglés. Modalidad y ubicación salen solo de etiquetas y texto visible; sin coincidencia quedan `None`. Con la página sin scroll, tamaño de empresa, equipo de contratación y señales de confianza pueden seguir sin valor | Dominio |
+| `find_project_root` | Sube desde una ruta hasta el primer directorio con `pyproject.toml`; sin él, lanza `ProjectRootError` | Composición (`bootstrap`) |
 | `cap_limits` | Acota `Limits` a los topes duros de 3 búsquedas, 30 ofertas y 3 perfiles; un valor negativo vale 0 | Dominio |
 | `build_daily_shortlist` | Caso de uso: recoge, puntúa y devuelve hasta cinco ofertas nuevas; guarda el perfil y cada oferta puntuada en la memoria y en el catálogo y las marca `visto` | Aplicación |
 | `build_purge_old_offers` | Caso de uso de borrado manual: suprime de la memoria y del catálogo las ofertas con más de 30 días y 5 años de bloqueo y devuelve cuántas se suprimieron de la memoria | Aplicación |
@@ -84,7 +85,7 @@ Todas son del módulo `job_helper`.
 | `LinkedInOfferSource` | Implementa `OfferSource` sobre `BrowserPage`: busca, abre el detalle y consulta el freno en cada página | Infraestructura (`browser`) |
 | `find_criteria` | Lee `criteria.yaml`, lo valida y lo entrega como `Criteria` | Infraestructura (`storage`) |
 | `pause` | Espera el número de segundos que recibe | Infraestructura (`browser`) |
-| `connect` | Abre la sesión de Chrome con el perfil dedicado (`ChromeSession`) y comprueba que sigue iniciada | Infraestructura (`browser`) |
+| `connect` | Abre la sesión de Chrome con el perfil dedicado (`ChromeSession`, que recibe `profile_dir` y `data_dir` sin rutas por defecto) y comprueba que sigue iniciada | Infraestructura (`browser`) |
 | `first_login` | Abre Chrome visible para que la persona inicie sesión a mano (`ChromeSession.first_login`; `bootstrap.first_login` lo monta) | Infraestructura (`browser`) y composición |
 | `close` | Cierra la sesión de Chrome y borra `data/chrome-port` | Infraestructura (`browser`) |
 
@@ -101,7 +102,8 @@ No son `DomainError` ni están en el catálogo. Llevan `reason` y, cuando la hay
 
 - `CriteriaFileError` (`storage/criteria_file.py`): lleva además `path` y `field`. `reason`: `file_not_found`, `file_unreadable`, `yaml_invalid`, `content_invalid`. Un `DomainError` al construir `Criteria` sube sin envolver.
 - `ProfileFileError` (`storage/profile_file.py`), `AiConfigError` (`ai/settings.py`, lleva `field`) y `SemanticMemoryError` (puerto en `application/semantic_memory.py`): sus mensajes nombran la variable o el campo, nunca su valor, y se relanzan sin la causa encadenada (`from None`) para que ninguna traza muestre la clave ni los textos.
-- `ChromeSessionError` (`browser/chrome_session.py`). `reason`: `chrome_not_found`, `process_exited`, `port_unavailable`, `cdp_failed`, `webdriver_detected`, `session_missing`.
+- `ChromeSessionError` (`browser/chrome_session.py`). `reason`: `chrome_not_found`, `process_exited`, `port_unavailable`, `cdp_failed`, `event_loop`, `webdriver_detected`, `session_missing`. `event_loop` lo lanza `PlaywrightCdpConnector.connect` si hay un bucle `asyncio` en marcha en su hilo; `ChromeSession` no lo reintenta y, al fallar `connect`, deja Chrome terminado y `data/chrome-port` borrado.
+- `ProjectRootError` (`bootstrap/project_root.py`): no se halló `pyproject.toml` hacia arriba; mensaje fijo, sin `reason`.
 - `AnthropicConfigError` (`ai/anthropic_settings.py`, lleva `field`), `OfferChatModelError` (puerto, `application/offer_chat_model_error.py`) y `OfferCatalogError` (puerto, `application/offer_catalog.py`): nombran la variable o dan un mensaje fijo, nunca la clave, la pregunta, las ofertas ni las rutas, y se relanzan sin la causa encadenada (`from None`). `AnthropicClient` traduce cualquier fallo del SDK a `OfferChatModelError`.
 - `DailyShortlistError` y `FindOffersError` son errores de la capa de composición (`bootstrap`): no son un `DomainError` y no pertenecen al catálogo de errores del dominio. `FindOffersError` lleva un mensaje seguro y los fallos desconocidos dan un texto genérico.
 

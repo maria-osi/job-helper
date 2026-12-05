@@ -319,3 +319,58 @@ def test_page_fails_after_close(tmp_path: Path) -> None:
 
     with pytest.raises(RuntimeError, match="La sesión de Chrome no está conectada."):
         session.page()
+
+
+@pytest.mark.parametrize("missing", ["profile_dir", "data_dir"])
+def test_paths_are_required(tmp_path: Path, missing: str) -> None:
+    paths = {"profile_dir": tmp_path / "profile", "data_dir": tmp_path / "data"}
+    del paths[missing]
+
+    with pytest.raises(TypeError):
+        ChromeSession(  # type: ignore[call-arg]
+            launcher=FakeLauncher(),
+            connector=FakeConnector(),
+            find_port=lambda: 9222,
+            port_is_free=lambda port: True,
+            **paths,
+        )
+
+
+def test_event_loop_error_is_not_retried(tmp_path: Path) -> None:
+    cause = ChromeSessionError("event_loop")
+    launcher = FakeLauncher()
+    connector = FakeConnector(error=cause)
+    session, _, _ = make_session(tmp_path, launcher=launcher, connector=connector)
+    waits: list[float] = []
+    session._wait = waits.append  # type: ignore[attr-defined]
+
+    with pytest.raises(ChromeSessionError) as error:
+        session.connect()
+
+    assert error.value is cause
+    assert error.value.reason == "event_loop"
+    assert connector.ports == [9222]
+    assert len(launcher.calls) == 1
+    assert waits == []
+    assert all(process.poll() is not None for process in launcher.processes)
+    assert not port_file(tmp_path).exists()
+
+
+def test_event_loop_message_differs_from_cdp_failed() -> None:
+    event_loop = str(ChromeSessionError("event_loop"))
+
+    assert event_loop != str(ChromeSessionError("cdp_failed"))
+    assert "/" not in event_loop
+
+
+def test_cdp_failure_still_gives_cdp_failed(tmp_path: Path) -> None:
+    connector = FakeConnector(error=ConnectionError("rechazada"))
+    session, launcher, _ = make_session(tmp_path, connector=connector)
+
+    with pytest.raises(ChromeSessionError) as error:
+        session.connect()
+
+    assert error.value.reason == "cdp_failed"
+    assert len(connector.ports) > 1
+    assert all(process.poll() is not None for process in launcher.processes)
+    assert not port_file(tmp_path).exists()

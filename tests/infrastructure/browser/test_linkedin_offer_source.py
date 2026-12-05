@@ -26,7 +26,9 @@ from job_helper.domain.errors import RiskDetectedError, RunBlockedError
 from job_helper.domain.human_pacer import HumanPacer
 from job_helper.domain.modality import Modality
 from job_helper.domain.offer_detail import extract_offer_detail
+from job_helper.domain.profile_terms import ProfileTerms
 from job_helper.domain.risk import RiskSignal
+from job_helper.domain.scoring import score_offer
 from job_helper.domain.seniority import Seniority
 from job_helper.infrastructure.browser.linkedin_offer_source import (
     LinkedInOfferSource,
@@ -35,6 +37,7 @@ from job_helper.infrastructure.browser.linkedin_offer_source import (
 FIXTURES = Path(__file__).parents[2] / "fixtures"
 SEARCH_HTML = (FIXTURES / "search_results.html").read_text(encoding="utf-8")
 DETAIL_HTML = (FIXTURES / "offer_detail.html").read_text(encoding="utf-8")
+CHIPS_HTML = (FIXTURES / "offer_detail_linkedin_chips.html").read_text(encoding="utf-8")
 SEED = 7
 STEPS = 3
 SEARCH_BASE = "https://www.linkedin.com/jobs/search/"
@@ -78,8 +81,10 @@ class FakePage:
         search_html: str = SEARCH_HTML,
         risky: dict[str, tuple[str, str]] | None = None,
         events: list[str] | None = None,
+        detail_html: str = DETAIL_HTML,
     ) -> None:
         self.search_html = search_html
+        self.detail_html = detail_html
         self.risky = risky or {}
         self.events = events if events is not None else []
         self.gotos: list[str] = []
@@ -103,7 +108,9 @@ class FakePage:
     def content(self) -> str:
         self.events.append("content")
         return (
-            DETAIL_HTML if self._requested.startswith(VIEW_BASE) else self.search_html
+            self.detail_html
+            if self._requested.startswith(VIEW_BASE)
+            else self.search_html
         )
 
     def scroll(self, pixels: int) -> None:
@@ -376,3 +383,43 @@ def test_satisfies_offer_source_port() -> None:
     rig = make_rig(make_criteria())
 
     assert isinstance(rig.source, OfferSource)
+
+
+def test_offer_takes_modality_and_location_from_detail() -> None:
+    criteria = make_criteria()
+    rig = make_rig(criteria, FakePage(detail_html=CHIPS_HTML))
+
+    result = rig.source.collect(criteria, frozenset())
+
+    assert result.offers
+    for offer in result.offers:
+        assert offer.modality is Modality.REMOTE
+        assert offer.location == "Ciudad Inventada, Región Falsa"
+
+
+def test_offer_keeps_card_modality_and_location() -> None:
+    criteria = make_criteria()
+    rig = make_rig(criteria)
+
+    result = rig.source.collect(criteria, frozenset())
+
+    first = next(o for o in result.offers if o.linkedin_id == "111")
+    assert first.location == "Madrid, España"
+    assert first.modality is Modality.UNKNOWN
+
+
+def test_offer_gets_description_from_linkedin_heading() -> None:
+    criteria = make_criteria()
+    html = (
+        "<html><body><h2>Acerca del empleo</h2>"
+        "<ul><li>Buscamos experiencia con Python.</li></ul></body></html>"
+    )
+    rig = make_rig(criteria, FakePage(detail_html=html))
+
+    result = rig.source.collect(criteria, frozenset())
+
+    terms = ProfileTerms(mastered=("python",), learning=())
+    assert result.offers
+    for offer in result.offers:
+        assert offer.description == "Buscamos experiencia con Python."
+        assert score_offer(offer, criteria, terms).subscores.stack_fit > 0

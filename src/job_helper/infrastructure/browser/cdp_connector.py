@@ -3,6 +3,7 @@
 Es el único módulo del proyecto que importa Playwright.
 """
 
+import asyncio
 import socket
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -16,6 +17,7 @@ from playwright.sync_api import (
 )
 
 from job_helper.infrastructure.browser.chrome_launcher import LOOPBACK
+from job_helper.infrastructure.browser.chrome_session import ChromeSessionError
 
 PROBE_TIMEOUT = 1.0
 
@@ -77,6 +79,13 @@ class PlaywrightCdpConnector:
     """Conecta con `connect_over_cdp` a `127.0.0.1:port`."""
 
     def connect(self, port: int) -> _PlaywrightConnection:
+        """Conecta con Chrome; falla con `event_loop` si hay un bucle asyncio."""
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            pass
+        else:
+            raise ChromeSessionError("event_loop")
         # Falla rápido mientras Chrome no acepta conexiones, sin arrancar Playwright.
         socket.create_connection((LOOPBACK, port), timeout=PROBE_TIMEOUT).close()
         playwright = sync_playwright().start()
