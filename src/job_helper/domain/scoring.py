@@ -42,16 +42,17 @@ def round_half_up(numerator: int, denominator: int) -> int:
     return (2 * numerator + denominator) // (2 * denominator)
 
 
-def _stack_fit(offer: JobOffer, terms: ProfileTerms) -> int:
-    text = f"{offer.title}\n{offer.description or ''}"
-    weighted = [(t, MASTERED_WEIGHT) for t in terms.mastered] + [
-        (t, LEARNING_WEIGHT) for t in terms.learning
-    ]
-    total = sum(weight for _, weight in weighted)
-    if total == 0:
-        return 0
-    found = sum(weight for term, weight in weighted if contains_term(text, term))
-    return round_half_up(100 * found, total)
+def _stack_fit(technologies: tuple[str, ...], terms: ProfileTerms) -> int:
+    """Porcentaje ponderado de lo que pide la oferta que cubre el perfil."""
+    if not technologies:
+        return 50
+    found = 0
+    for technology in technologies:
+        if any(contains_term(technology, t) for t in terms.mastered):
+            found += MASTERED_WEIGHT
+        elif any(contains_term(technology, t) for t in terms.learning):
+            found += LEARNING_WEIGHT
+    return round_half_up(100 * found, MASTERED_WEIGHT * len(technologies))
 
 
 def _seniority(offer: JobOffer, desired: Seniority) -> int:
@@ -105,12 +106,18 @@ def _company_size(offer: JobOffer, criteria: Criteria) -> int:
 
 
 def score_offer(
-    offer: JobOffer, criteria: Criteria, terms: ProfileTerms
+    offer: JobOffer,
+    criteria: Criteria,
+    terms: ProfileTerms,
+    technologies: tuple[str, ...],
 ) -> ScoredOffer:
-    """Puntúa la oferta con la rúbrica de los criterios."""
+    """Puntúa la oferta con la rúbrica de los criterios.
+
+    `technologies` es la lista que exige la oferta, ya extraída.
+    """
     preferences = criteria.preferences
     subscores = Subscores(
-        stack_fit=_stack_fit(offer, terms),
+        stack_fit=_stack_fit(technologies, terms),
         seniority=_seniority(offer, preferences.desired_seniority),
         modality_and_location=_modality_and_location(offer, preferences.locations),
         salary=_salary(offer, criteria),

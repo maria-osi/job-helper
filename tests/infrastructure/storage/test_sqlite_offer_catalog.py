@@ -36,6 +36,7 @@ def make_offer(
     title: str = "Python Developer",
     salary: AnnualSalary | None = DEFAULT_SALARY,
     description: str | None = "Trabajo con Python y SQL.",
+    technologies: tuple[str, ...] = ("Python", "SQL"),
 ) -> CatalogedOffer:
     return CatalogedOffer(
         linkedin_id=linkedin_id,
@@ -48,6 +49,7 @@ def make_offer(
         subscores=SUBSCORES,
         total=77,
         saved_at=saved_at,
+        technologies=technologies,
     )
 
 
@@ -166,3 +168,40 @@ def test_unreadable_rows_raise_safe_catalog_error(tmp_path: Path) -> None:
 
     assert "secreto-raro" not in str(info.value)
     assert info.value.__cause__ is None
+
+
+OLD_SCHEMA = """
+CREATE TABLE offers (
+    linkedin_id TEXT PRIMARY KEY, title TEXT NOT NULL, company TEXT NOT NULL,
+    url TEXT NOT NULL, modality TEXT NOT NULL, salary_min INTEGER,
+    salary_max INTEGER, has_salary INTEGER NOT NULL, description TEXT,
+    stack_fit INTEGER NOT NULL, seniority INTEGER NOT NULL,
+    modality_and_location INTEGER NOT NULL, salary INTEGER NOT NULL,
+    company_trust INTEGER NOT NULL, company_size INTEGER NOT NULL,
+    total INTEGER NOT NULL, saved_at TEXT NOT NULL
+)
+"""
+
+
+def test_migrates_catalog_without_technologies(tmp_path: Path) -> None:
+    old = make_offer("old", technologies=())
+    with sqlite3.connect(tmp_path / CATALOG_FILE_NAME) as conn:
+        conn.execute(OLD_SCHEMA)
+        conn.execute(
+            "INSERT INTO offers VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                "old", old.title, old.company, old.url, old.modality.value,
+                40000, 50000, 1, old.description, 80, 70, 100, 50, 60, 40, 77,
+                "2026-06-01T10:00:00+00:00",
+            ),
+        )  # fmt: skip
+    catalog = SqliteOfferCatalog(tmp_path)
+
+    assert catalog.list_offers()[0].technologies == ()
+
+    catalog.save(make_offer("new"))
+
+    stored = {o.linkedin_id: o for o in catalog.list_offers()}
+    assert set(stored) == {"old", "new"}
+    assert stored["old"].technologies == ()
+    assert stored["new"].technologies == ("Python", "SQL")

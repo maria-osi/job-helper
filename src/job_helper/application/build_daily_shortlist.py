@@ -12,6 +12,7 @@ from job_helper.application.profile_source import ProfileSource
 from job_helper.application.run_brake import RunBrake
 from job_helper.application.run_log import RunResult
 from job_helper.application.semantic_memory import MemorizedOffer, SemanticMemory
+from job_helper.application.technology_extractor import TechnologyExtractor
 from job_helper.domain.cataloged_offer import CatalogedOffer
 from job_helper.domain.offer_state import OfferState
 from job_helper.domain.profile_terms import extract_profile_terms
@@ -35,6 +36,7 @@ def build_daily_shortlist(
     state: OfferStateStore,
     memory: SemanticMemory,
     catalog: OfferCatalog,
+    extractor: TechnologyExtractor,
     clock: Callable[[], datetime],
     new_run: Callable[[], Run],
 ) -> Callable[[], tuple[ScoredOffer, ...]]:
@@ -49,10 +51,15 @@ def build_daily_shortlist(
 
         terms = extract_profile_terms(profile)
         threshold = criteria.limits.fit_threshold
+        new_offers = [o for o in collected.offers if o.linkedin_id not in known]
+        # Se extrae todo el lote antes de guardar nada: si falla, no queda
+        # memoria, catálogo ni estado a medias.
+        technologies = {
+            o.linkedin_id: extractor.extract(o.title, o.description) for o in new_offers
+        }
         scored = [
-            score_offer(o, criteria, terms)
-            for o in collected.offers
-            if o.linkedin_id not in known
+            score_offer(o, criteria, terms, technologies[o.linkedin_id])
+            for o in new_offers
         ]
         passing = [s for s in scored if s.total >= threshold]
         shortlist = tuple(
@@ -84,6 +91,7 @@ def build_daily_shortlist(
                     subscores=item.subscores,
                     total=item.total,
                     saved_at=clock(),
+                    technologies=technologies[offer.linkedin_id],
                 )
             )
             state.mark_state(offer.linkedin_id, OfferState.VISTO)

@@ -1,0 +1,98 @@
+"""AiTechnologyExtractor con un envío falso: sin red y con datos ficticios."""
+
+import json
+
+import pytest
+
+from job_helper.application.technology_extractor import TechnologyExtractionError
+from job_helper.infrastructure.ai.ai_technology_extractor import (
+    MAX_TECHNOLOGIES,
+    AiTechnologyExtractor,
+)
+from job_helper.infrastructure.ai.settings import AiSettings
+
+API_KEY = "clave-ficticia-123"
+BASE_URL = "https://api.ficticia.test/v1"
+SETTINGS = AiSettings(api_base_url=BASE_URL, api_key=API_KEY, chat_model="modelo-x")
+TITLE = "Titulo ficticio unico"
+DESCRIPTION = "Descripcion ficticia unica"
+
+
+class FakePost:
+    def __init__(self, content: object = None, raw: bytes | None = None) -> None:
+        self.raw = raw
+        if raw is None:
+            body = {"choices": [{"message": {"content": content}}]}
+            self.raw = json.dumps(body).encode("utf-8")
+        self.calls: list[tuple[str, dict[str, str], bytes]] = []
+
+    def __call__(self, url: str, headers: dict[str, str], body: bytes) -> bytes:
+        self.calls.append((url, headers, body))
+        assert self.raw is not None
+        return self.raw
+
+
+def extract(post: FakePost) -> tuple[str, ...]:
+    return AiTechnologyExtractor(SETTINGS, post=post).extract(TITLE, DESCRIPTION)
+
+
+def test_normalizes_list() -> None:
+    many = [f"Tec{i}" for i in range(40)]
+    entries = ["  Python ", "", "   ", "python", "PYTHON", "Café", "cafe", *many]
+
+    result = extract(FakePost(json.dumps(entries)))
+
+    assert result[:3] == ("Python", "Café", "Tec0")
+    assert len(result) == MAX_TECHNOLOGIES
+    assert len({t.casefold() for t in result}) == len(result)
+    assert "" not in result
+
+
+def test_request_has_offer_text_only() -> None:
+    post = FakePost(json.dumps(["Python"]))
+
+    extract(post)
+
+    url, headers, body = post.calls[0]
+    payload = json.loads(body)
+    sent = json.dumps(payload, ensure_ascii=False)
+    assert url == f"{BASE_URL}/chat/completions"
+    assert payload["model"] == "modelo-x"
+    assert headers["Authorization"] == f"Bearer {API_KEY}"
+    assert TITLE in sent
+    assert DESCRIPTION in sent
+    assert API_KEY not in sent
+
+
+@pytest.mark.parametrize(
+    "content",
+    ["no es json", '{"a": 1}', "[1, 2]", '["a", 3]', None],
+)
+def test_invalid_response_raises(content: object) -> None:
+    with pytest.raises(TechnologyExtractionError) as error:
+        extract(FakePost(content))
+
+    message = str(error.value)
+    assert error.value.__cause__ is None
+    for secret in (API_KEY, BASE_URL, TITLE, DESCRIPTION):
+        assert secret not in message
+
+
+def test_transport_failure_raises_fixed_error() -> None:
+    def failing(url: str, headers: dict[str, str], body: bytes) -> bytes:
+        raise OSError(f"{API_KEY} {url}")
+
+    extractor = AiTechnologyExtractor(SETTINGS, post=failing)
+
+    with pytest.raises(TechnologyExtractionError) as error:
+        extractor.extract(TITLE, None)
+
+    assert API_KEY not in str(error.value)
+    assert BASE_URL not in str(error.value)
+    assert error.value.__cause__ is None
+    assert error.value.__suppress_context__
+
+
+def test_malformed_envelope_raises() -> None:
+    with pytest.raises(TechnologyExtractionError):
+        extract(FakePost(raw=b'{"sin": "choices"}'))

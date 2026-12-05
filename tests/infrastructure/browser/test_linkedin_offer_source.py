@@ -435,4 +435,4 @@ def test_offer_gets_description_from_linkedin_heading() -> None:
     assert result.offers
     for offer in result.offers:
         assert offer.description == "Buscamos experiencia con Python."
-        assert score_offer(offer, criteria, terms).subscores.stack_fit > 0
+        assert score_offer(offer, criteria, terms, ("Python",)).subscores.stack_fit > 0

@@ -53,7 +53,7 @@ def test_total_rounds_half_up(numerator: int, denominator: int, expected: int) -
 def test_salary_interpolation_edges(
     criteria: Criteria, value: int, expected: int
 ) -> None:
-    scored = score_offer(make(salary=salary(value)), criteria, NO_TERMS)
+    scored = score_offer(make(salary=salary(value)), criteria, NO_TERMS, ())
 
     assert scored.subscores.salary == expected
 
@@ -61,13 +61,15 @@ def test_salary_interpolation_edges(
 def test_salary_uses_minimum_when_no_maximum_and_missing_rule(
     criteria: Criteria,
 ) -> None:
-    only_min = score_offer(make(salary=salary(43000, minimum=True)), criteria, NO_TERMS)
-    missing = score_offer(make(), criteria, NO_TERMS)
+    only_min = score_offer(
+        make(salary=salary(43000, minimum=True)), criteria, NO_TERMS, ()
+    )
+    missing = score_offer(make(), criteria, NO_TERMS, ())
     strict_rules = dataclasses.replace(
         criteria.rules, missing_salary_does_not_penalize=False
     )
     penalized = score_offer(
-        make(), dataclasses.replace(criteria, rules=strict_rules), NO_TERMS
+        make(), dataclasses.replace(criteria, rules=strict_rules), NO_TERMS, ()
     )
 
     assert only_min.subscores.salary == 50
@@ -75,19 +77,47 @@ def test_salary_uses_minimum_when_no_maximum_and_missing_rule(
     assert penalized.subscores.salary == 0
 
 
-def test_subscores_edge_cases(criteria: Criteria) -> None:
+def stack_fit(
+    criteria: Criteria, technologies: tuple[str, ...], terms: ProfileTerms
+) -> int:
+    return score_offer(make(), criteria, terms, technologies).subscores.stack_fit
+
+
+def test_stack_fit_weights_mastered_over_learning(criteria: Criteria) -> None:
+    technologies = ("Python", "SQL", "Docker", "Kafka")
+    mastered = ProfileTerms(mastered=("python", "sql", "docker"), learning=())
+    mixed = ProfileTerms(mastered=("python", "sql"), learning=("docker",))
+    only_learning = ProfileTerms(mastered=(), learning=("python", "sql", "docker"))
+
+    assert stack_fit(criteria, technologies, mastered) == 75
+    assert stack_fit(criteria, technologies, mixed) == 68
+    assert stack_fit(criteria, technologies, only_learning) == 53
+
+
+def test_stack_fit_neutral_without_technologies(criteria: Criteria) -> None:
     terms = ProfileTerms(mastered=("python",), learning=("rust",))
-    both = make(description="Python y Rust")
-    only_learning = make(description="Rust")
-    only_mastered = make(description="Python")
 
-    assert score_offer(both, criteria, terms).subscores.stack_fit == 100
-    assert score_offer(only_mastered, criteria, terms).subscores.stack_fit == 59
-    assert score_offer(only_learning, criteria, terms).subscores.stack_fit == 41
-    assert score_offer(both, criteria, NO_TERMS).subscores.stack_fit == 0
+    assert stack_fit(criteria, (), terms) == 50
+    assert stack_fit(criteria, (), NO_TERMS) == 50
 
+
+def test_stack_fit_zero_without_coverage(criteria: Criteria) -> None:
+    terms = ProfileTerms(mastered=("python",), learning=("rust",))
+
+    assert stack_fit(criteria, ("Go", "Kafka"), terms) == 0
+    assert stack_fit(criteria, ("Go", "Kafka"), NO_TERMS) == 0
+
+
+def test_stack_fit_counts_whole_words_only(criteria: Criteria) -> None:
+    terms = ProfileTerms(mastered=("java",), learning=())
+
+    assert stack_fit(criteria, ("JavaScript",), terms) == 0
+    assert stack_fit(criteria, ("Java",), terms) == 100
+
+
+def test_subscores_edge_cases(criteria: Criteria) -> None:
     def seniority(**changes: object) -> int:
-        return score_offer(make(**changes), criteria, NO_TERMS).subscores.seniority
+        return score_offer(make(**changes), criteria, NO_TERMS, ()).subscores.seniority
 
     assert seniority() == 50
     assert seniority(title="Mid Python Developer") == 100
@@ -95,7 +125,7 @@ def test_subscores_edge_cases(criteria: Criteria) -> None:
     assert seniority(seniority="Junior") == 0
 
     def place(**changes: object) -> int:
-        scored = score_offer(make(**changes), criteria, NO_TERMS)
+        scored = score_offer(make(**changes), criteria, NO_TERMS, ())
         return scored.subscores.modality_and_location
 
     assert place() == 100
@@ -105,7 +135,7 @@ def test_subscores_edge_cases(criteria: Criteria) -> None:
 
     def size(value: tuple[int, int] | None) -> int:
         return score_offer(
-            make(company_size=value), criteria, NO_TERMS
+            make(company_size=value), criteria, NO_TERMS, ()
         ).subscores.company_size
 
     assert size(None) == 0
@@ -113,13 +143,13 @@ def test_subscores_edge_cases(criteria: Criteria) -> None:
     assert size((5, 50)) == 0
 
     signals = (TrustSignal.VERIFIED_PAGE, TrustSignal.REPOST)
-    trusted = score_offer(make(company_trust_signals=signals), criteria, NO_TERMS)
+    trusted = score_offer(make(company_trust_signals=signals), criteria, NO_TERMS, ())
     assert trusted.subscores.company_trust == 40
 
 
 def test_total_is_weighted_sum_rounded_half_up(criteria: Criteria) -> None:
     offer = make(salary=salary(50000), company_size=(11, 50), title="Mid Dev")
-    scored = score_offer(offer, criteria, NO_TERMS)
+    scored = score_offer(offer, criteria, NO_TERMS, ())
     sub, rubric = scored.subscores, criteria.rubric
     weighted = (
         sub.stack_fit * rubric.stack_fit
@@ -131,4 +161,4 @@ def test_total_is_weighted_sum_rounded_half_up(criteria: Criteria) -> None:
     )
 
     assert scored.total == (weighted + 50) // 100
-    assert scored.total == 55
+    assert scored.total == 70  # stack_fit neutro (50) sin tecnologías

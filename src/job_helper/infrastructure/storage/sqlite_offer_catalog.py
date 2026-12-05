@@ -1,5 +1,6 @@
 """Catálogo local de ofertas puntuadas en un SQLite de `data/`."""
 
+import json
 import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime
@@ -32,7 +33,8 @@ CREATE TABLE IF NOT EXISTS offers (
     company_trust INTEGER NOT NULL,
     company_size INTEGER NOT NULL,
     total INTEGER NOT NULL,
-    saved_at TEXT NOT NULL
+    saved_at TEXT NOT NULL,
+    technologies TEXT NOT NULL DEFAULT '[]'
 )
 """
 
@@ -40,16 +42,25 @@ _UPSERT = """
 INSERT OR REPLACE INTO offers (
     linkedin_id, title, company, url, modality, salary_min, salary_max,
     has_salary, description, stack_fit, seniority, modality_and_location,
-    salary, company_trust, company_size, total, saved_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    salary, company_trust, company_size, total, saved_at, technologies
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 """
 
 _SELECT = """
 SELECT linkedin_id, title, company, url, modality, salary_min, salary_max,
     has_salary, description, stack_fit, seniority, modality_and_location,
-    salary, company_trust, company_size, total, saved_at
+    salary, company_trust, company_size, total, saved_at, {technologies}
 FROM offers
 """
+
+_ADD_TECHNOLOGIES = (
+    "ALTER TABLE offers ADD COLUMN technologies TEXT NOT NULL DEFAULT '[]'"
+)
+
+
+def _has_technologies(conn: sqlite3.Connection) -> bool:
+    columns = conn.execute("PRAGMA table_info(offers)").fetchall()
+    return any(column[1] == "technologies" for column in columns)
 
 
 def _to_text(moment: datetime) -> str:
@@ -88,11 +99,14 @@ class SqliteOfferCatalog(OfferCatalog):
             offer.subscores.company_size,
             offer.total,
             _to_text(offer.saved_at),
+            json.dumps(list(offer.technologies), ensure_ascii=False),
         )
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
             with closing(sqlite3.connect(self._path)) as conn, conn:
                 conn.execute(_CREATE)
+                if not _has_technologies(conn):
+                    conn.execute(_ADD_TECHNOLOGIES)
                 conn.execute(_UPSERT, row)
         except (sqlite3.Error, OSError):
             raise OfferCatalogError(_CATALOG_ERROR) from None
@@ -102,7 +116,8 @@ class SqliteOfferCatalog(OfferCatalog):
             return ()
         try:
             with closing(self._connect_existing()) as conn:
-                rows = conn.execute(_SELECT).fetchall()
+                column = "technologies" if _has_technologies(conn) else "'[]'"
+                rows = conn.execute(_SELECT.format(technologies=column)).fetchall()
             return tuple(self._to_offer(row) for row in rows)
         except (sqlite3.Error, OSError, ValueError, TypeError):
             raise OfferCatalogError(_CATALOG_ERROR) from None
@@ -144,4 +159,5 @@ class SqliteOfferCatalog(OfferCatalog):
             ),
             total=row[15],
             saved_at=datetime.fromisoformat(row[16]),
+            technologies=tuple(json.loads(row[17])),
         )
