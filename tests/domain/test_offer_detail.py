@@ -353,6 +353,7 @@ def test_linkedin_fixture_modality_location_and_description() -> None:
 
     assert detail.modality is Modality.REMOTE
     assert detail.location == "Ciudad Inventada, Región Falsa"
+    assert detail.location != "hace 3 horas"
     assert detail.description == (
         "Remote\n"
         "Descripción ficticia escrita en otro idioma de la interfaz.\n"
@@ -411,3 +412,27 @@ def test_location_is_line_before_applicants(applicants: str) -> None:
     detail = _detail(f"<span>Ciudad Falsa</span><span>{applicants}</span>")
 
     assert detail.location == "Ciudad Falsa"
+
+
+def test_description_ends_at_footer() -> None:
+    detail = extract_offer_detail(_fixture("offer_detail_footer_separator.html"))
+
+    assert detail.description == (
+        "Primera línea de la descripción.\nSegunda línea de la descripción."
+    )
+
+
+def test_location_skips_separator_line() -> None:
+    detail = extract_offer_detail(_fixture("offer_detail_footer_separator.html"))
+
+    assert detail.location == "Ciudad Inventada, Región Falsa"
+    assert detail.location != "hace 3 horas"
+
+
+def test_location_is_none_when_separator_comes_before_any_text() -> None:
+    detail = _detail(
+        "<span>·</span><span>hace 3 horas</span><span>·</span>"
+        "<span>12 solicitudes</span>"
+    )
+
+    assert detail.location is None
