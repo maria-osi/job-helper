@@ -20,3 +20,4 @@ class CatalogedOffer:
     subscores: Subscores
     total: int
     saved_at: datetime
+    technologies: tuple[str, ...] = ()

@@ -12,6 +12,7 @@ from job_helper.application.offer_source import CollectionResult
 from job_helper.application.run_brake import RunBrake
 from job_helper.application.run_log import RunRecord
 from job_helper.application.semantic_memory import MemorizedOffer, SemanticMemoryError
+from job_helper.application.technology_extractor import TechnologyExtractionError
 from job_helper.domain.cataloged_offer import CatalogedOffer
 from job_helper.domain.criteria import Criteria
 from job_helper.domain.errors import RiskDetectedError, RunBlockedError
@@ -132,9 +133,33 @@ class FixedCriteria:
         return self.criteria
 
 
+# Por defecto el perfil no cubre nada: stack_fit 0, como antes del cambio.
+NOT_IN_PROFILE = ("Kafka",)
+PROFILE_TEXT = "## Dominado\nPython\n"
+
+
 class FixedProfile:
     def read(self) -> str:
-        return "## Dominado\nPython\n"
+        return PROFILE_TEXT
+
+
+class FakeExtractor:
+    """Extractor en memoria: registra las peticiones y puede fallar."""
+
+    def __init__(
+        self,
+        technologies: tuple[str, ...] = NOT_IN_PROFILE,
+        error: Exception | None = None,
+    ) -> None:
+        self.technologies = technologies
+        self.error = error
+        self.requests: list[tuple[str, str | None]] = []
+
+    def extract(self, title: str, description: str | None) -> tuple[str, ...]:
+        self.requests.append((title, description))
+        if self.error:
+            raise self.error
+        return self.technologies
 
 
 class Setup:
@@ -145,7 +170,9 @@ class Setup:
         blocked: bool = False,
         error: Exception | None = None,
         fail_on: tuple[str, ...] = (),
+        extractor: FakeExtractor | None = None,
     ) -> None:
+        self.extractor = extractor or FakeExtractor()
         base = find_criteria(EXAMPLE)
         limits = dataclasses.replace(base.limits, fit_threshold=30)
         criteria = dataclasses.replace(base, limits=limits)
@@ -159,6 +186,7 @@ class Setup:
             state=self.recorder,
             memory=self.recorder,
             catalog=self.recorder,
+            extractor=self.extractor,
             clock=lambda: SAVED_AT,
             new_run=lambda: Run(brake=brake, source=self.source),
         )
@@ -262,8 +290,11 @@ def _shortlist(
     blocked: bool = False,
     error: Exception | None = None,
     fail_on: tuple[str, ...] = (),
+    extractor: FakeExtractor | None = None,
 ) -> Setup:
-    return Setup(offers, blocked=blocked, error=error, fail_on=fail_on)
+    return Setup(
+        offers, blocked=blocked, error=error, fail_on=fail_on, extractor=extractor
+    )
 
 
 def test_saves_every_scored_offer_in_catalog() -> None:
@@ -286,3 +317,47 @@ def test_catalog_failure_propagates_and_does_not_mark_visto() -> None:
         setup.execute()
 
     assert ("mark-visto", "1") not in setup.recorder.calls
+
+
+def test_saves_technologies_in_catalog() -> None:
+    extractor = FakeExtractor(technologies=("Python", "SQL"))
+    setup = _shortlist([offer("1", HIGH), offer("2", HIGH)], extractor=extractor)
+
+    setup.execute()
+
+    saved = {o.linkedin_id: o for o in setup.recorder.catalog}
+    assert saved["1"].technologies == ("Python", "SQL")
+    assert saved["2"].technologies == ("Python", "SQL")
+    assert len(extractor.requests) == 2
+
+
+def test_known_offer_does_not_request_extraction() -> None:
+    extractor = FakeExtractor(technologies=("Python",))
+    setup = _shortlist([offer("1", HIGH), offer("2", HIGH)], extractor=extractor)
+    setup.recorder.known = frozenset({"2"})
+
+    setup.execute()
+
+    assert len(extractor.requests) == 1
+    assert [o.linkedin_id for o in setup.recorder.catalog] == ["1"]
+
+
+def test_extraction_request_has_offer_text_and_no_profile() -> None:
+    extractor = FakeExtractor()
+    setup = _shortlist([offer("1", HIGH)], extractor=extractor)
+
+    setup.execute()
+
+    assert extractor.requests == [("Desarrollador backend", None)]
+    assert PROFILE_TEXT.strip() not in str(extractor.requests)
+
+
+def test_extraction_error_saves_nothing() -> None:
+    extractor = FakeExtractor(error=TechnologyExtractionError("mensaje fijo"))
+    setup = _shortlist([offer("1", HIGH), offer("2", HIGH)], extractor=extractor)
+
+    with pytest.raises(TechnologyExtractionError, match="mensaje fijo"):
+        setup.execute()
+
+    assert setup.recorder.calls == []
+    assert setup.recorder.catalog == []

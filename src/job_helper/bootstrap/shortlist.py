@@ -9,9 +9,13 @@ from pathlib import Path
 from job_helper.application.browser_session import BrowserPage, BrowserSession
 from job_helper.application.build_daily_shortlist import Run, build_daily_shortlist
 from job_helper.application.run_brake import RunBrake
+from job_helper.application.technology_extractor import TechnologyExtractionError
 from job_helper.domain.errors import DomainError
 from job_helper.domain.human_pacer import HumanPacer
 from job_helper.domain.scoring import ScoredOffer
+from job_helper.infrastructure.ai.ai_technology_extractor import (
+    AiTechnologyExtractor,
+)
 from job_helper.infrastructure.ai.mem0_memory import Mem0SemanticMemory
 from job_helper.infrastructure.ai.offer_state_store import SqliteOfferStateStore
 from job_helper.infrastructure.ai.settings import (
@@ -77,6 +81,7 @@ def build_daily_shortlist_service(
         state=SqliteOfferStateStore(data_dir),
         memory=memory,
         catalog=SqliteOfferCatalog(data_dir),
+        extractor=AiTechnologyExtractor(ai),
         clock=_utc_now,
         new_run=new_run,
     )
@@ -88,6 +93,7 @@ _KNOWN_ERRORS = (
     CriteriaFileError,
     ProfileFileError,
     AiConfigError,
+    TechnologyExtractionError,
     ChromeSessionError,
 )
 
