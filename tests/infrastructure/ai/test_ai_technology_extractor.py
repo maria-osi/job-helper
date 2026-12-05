@@ -96,3 +96,49 @@ def test_transport_failure_raises_fixed_error() -> None:
 def test_malformed_envelope_raises() -> None:
     with pytest.raises(TechnologyExtractionError):
         extract(FakePost(raw=b'{"sin": "choices"}'))
+
+
+ENTRIES = ["  Python ", "Docker", "python", "Café"]
+
+
+def test_reads_fenced_json_with_label() -> None:
+    plain = extract(FakePost(json.dumps(ENTRIES)))
+    fenced = f"```json\n{json.dumps(ENTRIES)}\n```"
+
+    assert extract(FakePost(fenced)) == plain
+    assert extract(FakePost(f"\n  {fenced}\n\n")) == plain
+    assert plain == ("Python", "Docker", "Café")
+
+
+def test_reads_fenced_json_without_label() -> None:
+    plain = extract(FakePost(json.dumps(ENTRIES)))
+    fenced = f"```\n{json.dumps(ENTRIES)}\n```"
+
+    assert extract(FakePost(fenced)) == plain
+    assert extract(FakePost(f" \n{fenced}\n ")) == plain
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "texto libre",
+        "```json\ntexto libre\n```",
+        '{"a": 1}',
+        '```json\n{"a": 1}\n```',
+        '["a", 3]',
+        '```\n["a", 3]\n```',
+        "```json\n```",
+        '```json\n["Python"]',
+        "```json\n\n```",
+    ],
+)
+def test_non_array_text_still_fails(content: str) -> None:
+    with pytest.raises(TechnologyExtractionError) as error:
+        extract(FakePost(content))
+
+    message = str(error.value)
+    assert message == "No se pudieron extraer las tecnologías de las ofertas."
+    assert error.value.__cause__ is None
+    assert error.value.__suppress_context__
+    for secret in (API_KEY, BASE_URL, TITLE, DESCRIPTION):
+        assert secret not in message

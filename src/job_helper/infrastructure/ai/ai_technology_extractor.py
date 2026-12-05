@@ -5,6 +5,7 @@ Envía solo el título y la descripción. Todo fallo sale como
 """
 
 import json
+import re
 import unicodedata
 import urllib.request
 from collections.abc import Callable
@@ -22,6 +23,8 @@ _SYSTEM_PROMPT = (
     "Lees una oferta de empleo. Devuelve solo un array JSON de textos con las "
     "tecnologías y habilidades que la oferta exige, sin explicaciones."
 )
+
+_FENCE = re.compile(r"^```[^\n`]*\n(.*?)\n?```$", re.DOTALL)
 
 Post = Callable[[str, dict[str, str], bytes], bytes]
 
@@ -56,7 +59,11 @@ def normalize_technologies(items: list[str]) -> tuple[str, ...]:
 
 
 def _parse(content: str) -> tuple[str, ...]:
-    data = json.loads(content.strip())
+    text = content.strip()
+    fenced = _FENCE.match(text)
+    if fenced:
+        text = fenced.group(1).strip()
+    data = json.loads(text)
     if not isinstance(data, list) or not all(isinstance(i, str) for i in data):
         raise ValueError
     return normalize_technologies(data)
