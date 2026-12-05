@@ -55,6 +55,15 @@ def test_fixture_signals_and_size_come_from_outside_text() -> None:
     assert detail.company_size == (201, 500)
 
 
+def test_company_size_plus_sign() -> None:
+    plus = extract_offer_detail("<div><span>10001+ empleados</span></div>")
+    ranged = extract_offer_detail("<div><span>201-500 empleados</span></div>")
+
+    assert plus.company_size == (10001, 10001)
+    assert TrustSignal.EMPLOYEE_COUNT in plus.company_trust_signals
+    assert ranged.company_size == (201, 500)
+
+
 def test_empty_html_gives_empty_detail() -> None:
     assert extract_offer_detail("") == OfferDetail()
 
@@ -331,8 +340,8 @@ def test_size_with_thousands_separator() -> None:
     assert _detail("<p>2.500 empleados</p>").company_size == (2500, 2500)
 
 
-def test_open_ended_size_is_none() -> None:
-    assert _detail("<p>10.001+ empleados</p>").company_size is None
+def test_open_ended_size_is_its_own_number() -> None:
+    assert _detail("<p>10.001+ empleados</p>").company_size == (10001, 10001)
 
 
 def test_no_size_text_gives_none() -> None:

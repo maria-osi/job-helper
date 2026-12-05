@@ -21,7 +21,7 @@ _BOUNDARY_TAGS = frozenset({"footer", "nav", "aside"})
 _NUMBER = r"\d[\d.,]*"
 _TRUST_PATTERNS: tuple[tuple[TrustSignal, re.Pattern[str]], ...] = (
     (TrustSignal.VERIFIED_PAGE, re.compile(r"(?<!\w)(?:verificada|verified)(?!\w)")),
-    (TrustSignal.EMPLOYEE_COUNT, re.compile(rf"(?<!\w){_NUMBER}\s+empleados(?!\w)")),
+    (TrustSignal.EMPLOYEE_COUNT, re.compile(rf"(?<!\w){_NUMBER}\+?\s+empleados(?!\w)")),
     (TrustSignal.COMPANY_AGE, re.compile(r"(?<!\w)fundada\s+en\s+\d{4}(?!\d)")),
     (
         TrustSignal.RECRUITMENT_AGENCY_OR_CONSULTANCY,
@@ -47,7 +47,7 @@ _APPLICANTS = re.compile(
     rf"|mas\s+de\s+{_NUMBER}\s+personas\s+han\s+hecho\s+clic\s+en\b.*solicitar\b.*"
     rf"|over\s+{_NUMBER}\s+people\s+clicked\s+apply)$"
 )
-_SIZE_SINGLE = re.compile(rf"(?<!\w)({_NUMBER})\s+empleados(?!\w)")
+_SIZE_SINGLE = re.compile(rf"(?<!\w)({_NUMBER})\+?\s+empleados(?!\w)")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
