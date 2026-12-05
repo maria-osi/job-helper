@@ -5,6 +5,8 @@ import json
 import pytest
 
 from job_helper.application.technology_extractor import TechnologyExtractionError
+from job_helper.domain.profile_terms import extract_stack_text
+from job_helper.domain.skill_coverage import Coverage, SkillCoverage
 from job_helper.infrastructure.ai.ai_technology_extractor import (
     MAX_TECHNOLOGIES,
     AiTechnologyExtractor,
@@ -16,6 +18,11 @@ BASE_URL = "https://api.ficticia.test/v1"
 SETTINGS = AiSettings(api_base_url=BASE_URL, api_key=API_KEY, chat_model="modelo-x")
 TITLE = "Titulo ficticio unico"
 DESCRIPTION = "Descripcion ficticia unica"
+STACK = "Stack ficticio unico"
+
+
+def judged(*names: str) -> list[dict[str, str]]:
+    return [{"skill": n, "coverage": "full"} for n in names]
 
 
 class FakePost:
@@ -32,24 +39,25 @@ class FakePost:
         return self.raw
 
 
-def extract(post: FakePost) -> tuple[str, ...]:
-    return AiTechnologyExtractor(SETTINGS, post=post).extract(TITLE, DESCRIPTION)
+def extract(post: FakePost) -> tuple[SkillCoverage, ...]:
+    return AiTechnologyExtractor(SETTINGS, post=post).extract(TITLE, DESCRIPTION, STACK)
 
 
 def test_normalizes_list() -> None:
     many = [f"Tec{i}" for i in range(40)]
-    entries = ["  Python ", "", "   ", "python", "PYTHON", "Café", "cafe", *many]
+    entries = judged("  Python ", "", "   ", "python", "PYTHON", "Café", "cafe", *many)
 
     result = extract(FakePost(json.dumps(entries)))
 
-    assert result[:3] == ("Python", "Café", "Tec0")
+    names = [r.skill for r in result]
+    assert names[:3] == ["Python", "Café", "Tec0"]
     assert len(result) == MAX_TECHNOLOGIES
-    assert len({t.casefold() for t in result}) == len(result)
-    assert "" not in result
+    assert len({n.casefold() for n in names}) == len(names)
+    assert "" not in names
 
 
 def test_request_has_offer_text_only() -> None:
-    post = FakePost(json.dumps(["Python"]))
+    post = FakePost(json.dumps(judged("Python")))
 
     extract(post)
 
@@ -61,12 +69,21 @@ def test_request_has_offer_text_only() -> None:
     assert headers["Authorization"] == f"Bearer {API_KEY}"
     assert TITLE in sent
     assert DESCRIPTION in sent
+    assert STACK in sent
     assert API_KEY not in sent
 
 
 @pytest.mark.parametrize(
     "content",
-    ["no es json", '{"a": 1}', "[1, 2]", '["a", 3]', None],
+    [
+        "no es json",
+        '{"a": 1}',
+        "[1, 2]",
+        '["a"]',
+        '[{"skill": "a", "coverage": "mucho"}]',
+        '[{"skill": 3, "coverage": "full"}]',
+        None,
+    ],
 )
 def test_invalid_response_raises(content: object) -> None:
     with pytest.raises(TechnologyExtractionError) as error:
@@ -85,7 +102,7 @@ def test_transport_failure_raises_fixed_error() -> None:
     extractor = AiTechnologyExtractor(SETTINGS, post=failing)
 
     with pytest.raises(TechnologyExtractionError) as error:
-        extractor.extract(TITLE, None)
+        extractor.extract(TITLE, None, STACK)
 
     assert API_KEY not in str(error.value)
     assert BASE_URL not in str(error.value)
@@ -98,7 +115,7 @@ def test_malformed_envelope_raises() -> None:
         extract(FakePost(raw=b'{"sin": "choices"}'))
 
 
-ENTRIES = ["  Python ", "Docker", "python", "Café"]
+ENTRIES = judged("  Python ", "Docker", "python", "Café")
 
 
 def test_reads_fenced_json_with_label() -> None:
@@ -107,7 +124,8 @@ def test_reads_fenced_json_with_label() -> None:
 
     assert extract(FakePost(fenced)) == plain
     assert extract(FakePost(f"\n  {fenced}\n\n")) == plain
-    assert plain == ("Python", "Docker", "Café")
+    assert [p.skill for p in plain] == ["Python", "Docker", "Café"]
+    assert all(p.coverage is Coverage.FULL for p in plain)
 
 
 def test_reads_fenced_json_without_label() -> None:
@@ -142,3 +160,46 @@ def test_non_array_text_still_fails(content: str) -> None:
     assert error.value.__suppress_context__
     for secret in (API_KEY, BASE_URL, TITLE, DESCRIPTION):
         assert secret not in message
+
+
+PROFILE_WITH_SEARCH = """# Perfil
+
+## Dominado
+Python y SQL
+
+## En aprendizaje
+Rust
+
+## Qué busco
+Secreto de busqueda ficticio
+"""
+
+
+def test_request_has_only_offer_and_stack_text() -> None:
+    post = FakePost(json.dumps(judged("Python")))
+    stack = extract_stack_text(PROFILE_WITH_SEARCH)
+
+    AiTechnologyExtractor(SETTINGS, post=post).extract(TITLE, DESCRIPTION, stack)
+
+    payload = json.loads(post.calls[0][2])
+    sent = json.dumps(payload, ensure_ascii=False)
+    assert "Python y SQL" in sent
+    assert "Rust" in sent
+    assert TITLE in sent
+    assert DESCRIPTION in sent
+    assert "Qué busco" not in sent
+    assert "Secreto de busqueda" not in sent
+    assert "# Perfil" not in sent
+
+
+def test_unknown_coverage_invalidates_whole_response() -> None:
+    mixed = [
+        {"skill": "Python", "coverage": "full"},
+        {"skill": "Docker", "coverage": "mucho"},
+    ]
+
+    with pytest.raises(TechnologyExtractionError) as error:
+        extract(FakePost(json.dumps(mixed)))
+
+    assert str(error.value) == "No se pudieron extraer las tecnologías de las ofertas."
+    assert error.value.__cause__ is None

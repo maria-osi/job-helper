@@ -11,6 +11,7 @@ from job_helper.domain.cataloged_offer import CatalogedOffer
 from job_helper.domain.job_offer import AnnualSalary
 from job_helper.domain.modality import Modality
 from job_helper.domain.scoring import Subscores
+from job_helper.domain.skill_coverage import Coverage, SkillCoverage
 
 CATALOG_FILE_NAME = "offer-catalog.sqlite"
 _CATALOG_ERROR = "No se pudo usar el catálogo de ofertas."
@@ -34,7 +35,8 @@ CREATE TABLE IF NOT EXISTS offers (
     company_size INTEGER NOT NULL,
     total INTEGER NOT NULL,
     saved_at TEXT NOT NULL,
-    technologies TEXT NOT NULL DEFAULT '[]'
+    technologies TEXT NOT NULL DEFAULT '[]',
+    skill_coverage TEXT NOT NULL DEFAULT '[]'
 )
 """
 
@@ -42,14 +44,15 @@ _UPSERT = """
 INSERT OR REPLACE INTO offers (
     linkedin_id, title, company, url, modality, salary_min, salary_max,
     has_salary, description, stack_fit, seniority, modality_and_location,
-    salary, company_trust, company_size, total, saved_at, technologies
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    salary, company_trust, company_size, total, saved_at, technologies, skill_coverage
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 """
 
 _SELECT = """
 SELECT linkedin_id, title, company, url, modality, salary_min, salary_max,
     has_salary, description, stack_fit, seniority, modality_and_location,
-    salary, company_trust, company_size, total, saved_at, {technologies}
+    salary, company_trust, company_size, total, saved_at,
+    {technologies}, {skill_coverage}
 FROM offers
 """
 
@@ -58,9 +61,14 @@ _ADD_TECHNOLOGIES = (
 )
 
 
-def _has_technologies(conn: sqlite3.Connection) -> bool:
+_ADD_SKILL_COVERAGE = (
+    "ALTER TABLE offers ADD COLUMN skill_coverage TEXT NOT NULL DEFAULT '[]'"
+)
+
+
+def _has_column(conn: sqlite3.Connection, name: str) -> bool:
     columns = conn.execute("PRAGMA table_info(offers)").fetchall()
-    return any(column[1] == "technologies" for column in columns)
+    return any(column[1] == name for column in columns)
 
 
 def _to_text(moment: datetime) -> str:
@@ -100,13 +108,22 @@ class SqliteOfferCatalog(OfferCatalog):
             offer.total,
             _to_text(offer.saved_at),
             json.dumps(list(offer.technologies), ensure_ascii=False),
+            json.dumps(
+                [
+                    {"skill": s.skill, "coverage": s.coverage.value}
+                    for s in offer.skills
+                ],
+                ensure_ascii=False,
+            ),
         )
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
             with closing(sqlite3.connect(self._path)) as conn, conn:
                 conn.execute(_CREATE)
-                if not _has_technologies(conn):
+                if not _has_column(conn, "technologies"):
                     conn.execute(_ADD_TECHNOLOGIES)
+                if not _has_column(conn, "skill_coverage"):
+                    conn.execute(_ADD_SKILL_COVERAGE)
                 conn.execute(_UPSERT, row)
         except (sqlite3.Error, OSError):
             raise OfferCatalogError(_CATALOG_ERROR) from None
@@ -116,8 +133,11 @@ class SqliteOfferCatalog(OfferCatalog):
             return ()
         try:
             with closing(self._connect_existing()) as conn:
-                column = "technologies" if _has_technologies(conn) else "'[]'"
-                rows = conn.execute(_SELECT.format(technologies=column)).fetchall()
+                columns = {
+                    name: name if _has_column(conn, name) else "'[]'"
+                    for name in ("technologies", "skill_coverage")
+                }
+                rows = conn.execute(_SELECT.format(**columns)).fetchall()
             return tuple(self._to_offer(row) for row in rows)
         except (sqlite3.Error, OSError, ValueError, TypeError):
             raise OfferCatalogError(_CATALOG_ERROR) from None
@@ -160,4 +180,8 @@ class SqliteOfferCatalog(OfferCatalog):
             total=row[15],
             saved_at=datetime.fromisoformat(row[16]),
             technologies=tuple(json.loads(row[17])),
+            skills=tuple(
+                SkillCoverage(item["skill"], Coverage(item["coverage"]))
+                for item in json.loads(row[18])
+            ),
         )

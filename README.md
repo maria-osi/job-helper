@@ -2,7 +2,7 @@
 
 Ayuda para mi búsqueda de trabajo: una lista diaria con las 5 ofertas de LinkedIn que mejor encajan con mi perfil.
 
-**Estado:** el proyecto puntúa las ofertas de LinkedIn y arma la lista diaria de hasta cinco. El dominio modela la oferta, los criterios, la exclusión, la puntuación determinista a partir de la extracción guardada, el estado de cada oferta, la búsqueda en el catálogo y los plazos de conservación. La aplicación tiene los casos de uso `build_daily_shortlist`, `build_purge_old_offers` y `build_find_offers`, el freno (`RunBrake`) y los puertos, entre ellos `TechnologyExtractor`. La infraestructura lee `criteria.yaml` y `profile.md`, abre la sesión de Chrome, recoge ofertas (`LinkedInOfferSource`), guarda el estado y el catálogo de ofertas en SQLite, la memoria semántica en Mem0 con Qdrant y habla con Claude. El paquete `job_helper.bootstrap` monta los casos de uso. El notebook `notebooks/daily_shortlist.ipynb` ejecuta la lista diaria y `notebooks/offer_chat.ipynb` responde preguntas sobre las ofertas guardadas.
+**Estado:** el proyecto puntúa las ofertas de LinkedIn y arma la lista diaria de hasta cinco. El dominio modela la oferta, los criterios, la exclusión, la puntuación determinista a partir del juicio de cobertura guardado, el estado de cada oferta, la búsqueda en el catálogo y los plazos de conservación. La aplicación tiene los casos de uso `build_daily_shortlist`, `build_purge_old_offers` y `build_find_offers`, el freno (`RunBrake`) y los puertos, entre ellos `TechnologyExtractor`. La infraestructura lee `criteria.yaml` y `profile.md`, abre la sesión de Chrome, recoge ofertas (`LinkedInOfferSource`), guarda el estado y el catálogo de ofertas en SQLite, la memoria semántica en Mem0 con Qdrant y habla con Claude. El paquete `job_helper.bootstrap` monta los casos de uso. El notebook `notebooks/daily_shortlist.ipynb` ejecuta la lista diaria y `notebooks/offer_chat.ipynb` responde preguntas sobre las ofertas guardadas.
 
 ## Puesta en marcha
 
@@ -86,7 +86,7 @@ Ningún código lo borra.
 | `run-block` | Señal que frenó la ejecución y su fecha |
 | `runs.jsonl` | Una línea por ejecución (también las de la lista diaria): inicio y fin, páginas visitadas, límites, señal y resultado |
 | `offer-state.sqlite` | Estado de cada oferta (`visto`, `rechazado`, `aplicado`) con su fecha |
-| `offer-catalog.sqlite` | Catálogo de las ofertas puntuadas: ID, título, empresa, URL, modalidad, salario, descripción, subpuntuaciones, total, tecnologías extraídas y fecha de visto (`saved_at`). Sin `hiring_contact` |
+| `offer-catalog.sqlite` | Catálogo de las ofertas puntuadas: ID, título, empresa, URL, modalidad, salario, descripción, subpuntuaciones, total, habilidades con su cobertura y fecha de visto (`saved_at`). Sin `hiring_contact` |
 | `mem0-qdrant/` | Datos del Qdrant de la memoria semántica (vectores y descripciones) |
 | `mem0_history.db`, `mem0/` | Historial y configuración de Mem0 |
 
@@ -117,7 +117,7 @@ La recolección lee de cada oferta el nombre y el cargo de las personas reclutad
 - **Finalidad:** mostrarme el contacto de las ofertas que decido abrir, dentro de mi búsqueda de empleo.
 - **Base:** interés legítimo en mi búsqueda de empleo (RGPD 6.1.f).
 - **Conservación de `hiring_contact`:** solo vive en memoria durante la ejecución. No se escribe en disco, ni en el log, ni en mensajes de error, y no se envía a ningún servicio.
-- **Descripción de la oferta:** puede nombrar a personas reclutadoras. Se envía a la API de IA configurada para calcular su embedding y para extraer sus tecnologías, y se guarda en Qdrant, en el historial de Mem0 y en el catálogo local. La descripción conserva 30 días de uso y 5 años bloqueada, y después se suprime con el borrado manual (ver [Plazos y borrado manual](#plazos-y-borrado-manual)). A Anthropic no va la descripción; los campos que sí van están en [Qué sale de tu ordenador en el chat](#qué-sale-de-tu-ordenador-en-el-chat).
+- **Descripción de la oferta:** puede nombrar a personas reclutadoras. Se envía a la API de IA configurada para calcular su embedding y para juzgar la cobertura de sus habilidades, y se guarda en Qdrant, en el historial de Mem0 y en el catálogo local. La descripción conserva 30 días de uso y 5 años bloqueada, y después se suprime con el borrado manual (ver [Plazos y borrado manual](#plazos-y-borrado-manual)). A Anthropic no va la descripción; los campos que sí van están en [Qué sale de tu ordenador en el chat](#qué-sale-de-tu-ordenador-en-el-chat).
 - **Derechos:** de `hiring_contact` no queda copia. Si una descripción guardada te nombra, puedes dirigirte a mí como responsable del repositorio para acceder a ella, rectificarla o que la suprima.
 
 ## Lista diaria y memoria
@@ -126,25 +126,25 @@ La recolección lee de cada oferta el nombre y el cargo de las personas reclutad
 
 - Lee `profile.md` y `criteria.yaml`.
 - Recoge ofertas y descarta las que ya conoce por su estado (`visto`, `rechazado` o `aplicado`).
-- Pide a la API de IA configurada las tecnologías que exige cada oferta nueva (solo título y descripción, sin el perfil).
-- Las puntúa de 0 a 100 con reglas fijas, de forma determinista a partir de esa extracción guardada.
+- Pide a la API de IA configurada qué habilidades exige cada oferta nueva y si tu stack las cubre. Envía título, descripción y el texto de «Dominado» y «En aprendizaje», sin «Qué busco» ni el resto del perfil.
+- Las puntúa de 0 a 100 con reglas fijas, de forma determinista a partir de ese juicio guardado.
 - Devuelve como máximo cinco con su total, sus seis subpuntuaciones y sus señales de confianza. Una lista vacía no es un error.
 
-`stack_fit` es el porcentaje ponderado de las tecnologías extraídas que cubre tu perfil:
+`stack_fit` es el porcentaje ponderado de las habilidades de la oferta que cubre tu stack, según el juicio guardado de la IA:
 
-- Cada tecnología pesa `MASTERED_WEIGHT` si un término de «Dominado» está en ella como palabra completa, `LEARNING_WEIGHT` si solo lo está uno de «En aprendizaje» y 0 si ninguno.
-- Una oferta sin tecnologías extraídas vale 50, el valor neutro.
-- La lista de tecnologías se normaliza (sin vacías ni repetidas, máximo 30).
+- Cada habilidad pesa `MASTERED_WEIGHT` si el juicio es cobertura completa (`full`), `LEARNING_WEIGHT` si es parcial (`partial`) y 0 si no la cubre (`none`). La cuenta se hace en local, sin IA.
+- Una oferta sin habilidades vale 50, el valor neutro.
+- La lista de habilidades se normaliza (sin vacías ni repetidas, máximo 30).
 
 Si la API de IA falla, la lista termina con un error de extracción de mensaje fijo y no guarda ni marca ninguna oferta como `visto`: la siguiente ejecución las recoge de nuevo.
 
 Recibe la página de Chrome ya abierta, las rutas, `data_dir` y los ajustes de IA: no lee `.env` ni el entorno, y quien lo llama abre y cierra Chrome.
 
-La memoria semántica guarda en Mem0 el perfil (reemplaza la copia anterior) y, de cada oferta puntuada (haya o no entrado en la lista), su ID, título, empresa, URL, descripción, total y la fecha `saved_at`. Guarda también cada una en el catálogo local (`data/offer-catalog.sqlite`), con sus tecnologías extraídas (columna `technologies`; un catálogo anterior se actualiza al guardar y sus filas se leen con lista vacía); una oferta ya guardada se reemplaza y las vistas antes de este cambio no entran. Después marca `visto` cada una. Mem0 se llama sin inferencia: no extrae hechos y la lista no lee la memoria de ofertas.
+La memoria semántica guarda en Mem0 el perfil (reemplaza la copia anterior) y, de cada oferta puntuada (haya o no entrado en la lista), su ID, título, empresa, URL, descripción, total y la fecha `saved_at`. Guarda también cada una en el catálogo local (`data/offer-catalog.sqlite`), con el juicio de cobertura de sus habilidades (columna `skill_coverage`, y los nombres en `technologies`; un catálogo anterior se actualiza al guardar y sus filas se leen con lista vacía); una oferta ya guardada se reemplaza y las vistas antes de este cambio no entran. Después marca `visto` cada una. Mem0 se llama sin inferencia: no extrae hechos y la lista no lee la memoria de ofertas.
 
 ### Qué sale de tu ordenador
 
-La API de IA configurada calcula embeddings (`text-embedding-3-small`) y extrae las tecnologías de cada oferta nueva. Para los embeddings recibe el texto del perfil y el título y la descripción de cada oferta guardada; para la extracción, solo el título y la descripción de cada oferta nueva, sin el perfil. No recibe `hiring_contact`, la clave de LinkedIn ni el contenido de `data/`. El proveedor y sus subencargados reciben esos textos. Antes de usar datos reales, confirma el contrato de encargo de tratamiento con el proveedor de la API, sus subencargados y las transferencias internacionales.
+La API de IA configurada calcula embeddings (`text-embedding-3-small`) y juzga la cobertura de las habilidades de cada oferta nueva. Para los embeddings recibe el texto del perfil y el título y la descripción de cada oferta guardada; para el juicio, el título y la descripción de cada oferta nueva y el texto de «Dominado» y «En aprendizaje» de tu perfil, sin «Qué busco» ni el resto. No recibe `hiring_contact`, la clave de LinkedIn ni el contenido de `data/`. El proveedor y sus subencargados reciben esos textos. Antes de usar datos reales, confirma el contrato de encargo de tratamiento con el proveedor de la API, sus subencargados y las transferencias internacionales.
 
 ### Variables y Qdrant
 
@@ -152,7 +152,7 @@ La API de IA configurada calcula embeddings (`text-embedding-3-small`) y extrae 
 | --- | --- |
 | `AI_BASE_URL` | URL `http` o `https` de una API compatible con OpenAI que sirva `text-embedding-3-small` y chat completions (por ejemplo, la de OpenAI o la de OpenCode) |
 | `AI_API_KEY` | Clave de la API. Es un secreto: va solo en `.env` |
-| `AI_CHAT_MODEL` | Modelo de chat con el que se extraen las tecnologías de las ofertas y que Mem0 exige en su configuración (vacío usa `gpt-4o-mini`). Mem0, sin inferencia, no lo llama |
+| `AI_CHAT_MODEL` | Modelo de chat con el que se juzga la cobertura de las habilidades de las ofertas y que Mem0 exige en su configuración (vacío usa `gpt-4o-mini`). Mem0, sin inferencia, no lo llama |
 
 Los vectores van a un Qdrant propio en `127.0.0.1:6334`, separado del Qdrant del RAG de documentación. Arráncalo con los datos en `data/mem0-qdrant`:
 
@@ -210,7 +210,7 @@ El chat envía datos a Anthropic, fuera de tu ordenador y posiblemente fuera del
 - Para interpretar: la pregunta y la fecha de hoy.
 - Para redactar: la pregunta y, por cada oferta mostrada, ID, título, empresa, modalidad, salario, total y subpuntuaciones, más los hechos del resumen.
 
-Nunca recibe descripciones, URL, `hiring_contact` ni el perfil. Las tecnologías extraídas de cada oferta tampoco van a Anthropic: se guardan en el catálogo local y las puntúa el código. Claude no tiene herramientas ejecutables ni acceso a ficheros, y su salida solo se muestra: no se ejecuta ni se escribe en disco. Si Claude da una frase para un ID que no se mostró, se descarta.
+Nunca recibe descripciones, URL, `hiring_contact` ni el perfil. El juicio de cobertura de cada oferta tampoco va a Anthropic: se guarda en el catálogo local y lo puntúa el código. Claude no tiene herramientas ejecutables ni acceso a ficheros, y su salida solo se muestra: no se ejecuta ni se escribe en disco. Si Claude da una frase para un ID que no se mostró, se descarta.
 
 La persona responsable declara que ha revisado las condiciones de Anthropic para su cuenta de API (rol, contrato de encargo, conservación, entrenamiento y base de la transferencia fuera del EEE). Es una verificación suya: este repositorio no la comprueba ni detalla su contenido.
 
@@ -225,7 +225,7 @@ El proyecto usa [delivery-workflow](https://github.com/venturars/delivery-workfl
 ## Límites
 
 - Las pausas aleatorias evitan un ritmo de intervalos fijos, pero no se oculta la automatización ante LinkedIn.
-- El perfil, los criterios y los resultados se quedan en tu ordenador, fuera de git. Hacia la API de IA configurada salen el texto del perfil y el título y la descripción de las ofertas guardadas, para los embeddings, y el título y la descripción de las ofertas nuevas, sin el perfil, para extraer sus tecnologías. Hacia Anthropic salen la pregunta del chat y los datos de las ofertas mostradas que lista [Qué sale de tu ordenador en el chat](#qué-sale-de-tu-ordenador-en-el-chat).
+- El perfil, los criterios y los resultados se quedan en tu ordenador, fuera de git. Hacia la API de IA configurada salen el texto del perfil y el título y la descripción de las ofertas guardadas, para los embeddings, y el título y la descripción de las ofertas nuevas con el texto de «Dominado» y «En aprendizaje» (sin «Qué busco» ni el resto del perfil), para juzgar la cobertura de sus habilidades. Hacia Anthropic salen la pregunta del chat y los datos de las ofertas mostradas que lista [Qué sale de tu ordenador en el chat](#qué-sale-de-tu-ordenador-en-el-chat).
 - No hay comando ni interfaz para marcar ofertas como `rechazado` o `aplicado`, ni para borrar: se usan desde Python. La lista diaria y el chat de ofertas se lanzan desde sus notebooks. Las respuestas del chat las genera un modelo y pueden equivocarse: comprueba la oferta en su URL.
 
 La organización del código está en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

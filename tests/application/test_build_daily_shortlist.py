@@ -20,6 +20,7 @@ from job_helper.domain.job_offer import AnnualSalary, JobOffer
 from job_helper.domain.modality import Modality
 from job_helper.domain.offer_state import OfferState
 from job_helper.domain.risk import RiskSignal
+from job_helper.domain.skill_coverage import Coverage, SkillCoverage
 from job_helper.domain.volume_budget import VolumeBudget
 from job_helper.infrastructure.storage.criteria_file import find_criteria
 
@@ -155,11 +156,16 @@ class FakeExtractor:
         self.error = error
         self.requests: list[tuple[str, str | None]] = []
 
-    def extract(self, title: str, description: str | None) -> tuple[str, ...]:
+    def extract(
+        self, title: str, description: str | None, stack: str
+    ) -> tuple[SkillCoverage, ...]:
         self.requests.append((title, description))
         if self.error:
             raise self.error
-        return self.technologies
+        coverage = (
+            Coverage.NONE if self.technologies == NOT_IN_PROFILE else Coverage.FULL
+        )
+        return tuple(SkillCoverage(t, coverage) for t in self.technologies)
 
 
 class Setup:
@@ -361,3 +367,32 @@ def test_extraction_error_saves_nothing() -> None:
 
     assert setup.recorder.calls == []
     assert setup.recorder.catalog == []
+
+
+def test_extractor_gets_only_stack_sections_and_stack_fit_is_stored(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stacks: list[str] = []
+    extractor = FakeExtractor(technologies=("Python", "SQL"))
+    original = extractor.extract
+
+    def spy(title: str, description: str | None, stack: str):
+        stacks.append(stack)
+        return original(title, description, stack)
+
+    extractor.extract = spy  # type: ignore[method-assign]
+    monkeypatch.setattr(
+        FixedProfile,
+        "read",
+        lambda self: "## Dominado\nPython\n\n## Qué busco\nSecreto ficticio\n",
+    )
+    setup = _shortlist([offer("1", HIGH)], extractor=extractor)
+
+    setup.execute()
+
+    assert stacks
+    assert all("Python" in s for s in stacks)
+    assert all("Qué busco" not in s and "Secreto" not in s for s in stacks)
+    saved = setup.recorder.catalog[0]
+    assert saved.subscores.stack_fit == 100
+    assert tuple(s.coverage for s in saved.skills) == (Coverage.FULL, Coverage.FULL)

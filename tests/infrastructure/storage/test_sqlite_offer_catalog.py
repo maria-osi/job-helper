@@ -12,6 +12,7 @@ from job_helper.domain.cataloged_offer import CatalogedOffer
 from job_helper.domain.job_offer import AnnualSalary
 from job_helper.domain.modality import Modality
 from job_helper.domain.scoring import Subscores
+from job_helper.domain.skill_coverage import Coverage, SkillCoverage
 from job_helper.infrastructure.storage.sqlite_offer_catalog import (
     CATALOG_FILE_NAME,
     SqliteOfferCatalog,
@@ -205,3 +206,43 @@ def test_migrates_catalog_without_technologies(tmp_path: Path) -> None:
     assert set(stored) == {"old", "new"}
     assert stored["old"].technologies == ()
     assert stored["new"].technologies == ("Python", "SQL")
+
+
+def test_skill_coverage_roundtrip(tmp_path: Path) -> None:
+    skills = (
+        SkillCoverage("Python", Coverage.FULL),
+        SkillCoverage("Rust", Coverage.PARTIAL),
+        SkillCoverage("Kafka", Coverage.NONE),
+    )
+    catalog = SqliteOfferCatalog(tmp_path)
+
+    catalog.save(dataclasses.replace(make_offer("1"), skills=skills))
+
+    assert catalog.list_offers()[0].skills == skills
+
+
+def test_legacy_row_reads_empty_skills_and_adds_column(tmp_path: Path) -> None:
+    old = make_offer("old", technologies=())
+    with sqlite3.connect(tmp_path / CATALOG_FILE_NAME) as conn:
+        conn.execute(OLD_SCHEMA)
+        conn.execute(
+            "INSERT INTO offers VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                "old", old.title, old.company, old.url, old.modality.value,
+                40000, 50000, 1, old.description, 80, 70, 100, 50, 60, 40, 77,
+                "2026-06-01T10:00:00+00:00",
+            ),
+        )  # fmt: skip
+    catalog = SqliteOfferCatalog(tmp_path)
+    skills = (SkillCoverage("Python", Coverage.FULL),)
+
+    assert catalog.list_offers()[0].skills == ()
+
+    catalog.save(dataclasses.replace(make_offer("new"), skills=skills))
+
+    stored = {o.linkedin_id: o for o in catalog.list_offers()}
+    assert stored["old"].skills == ()
+    assert stored["new"].skills == skills
+    with sqlite3.connect(tmp_path / CATALOG_FILE_NAME) as conn:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(offers)")}
+    assert "skill_coverage" in columns

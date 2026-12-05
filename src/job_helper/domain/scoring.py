@@ -5,8 +5,8 @@ from dataclasses import dataclass
 from .criteria import Criteria
 from .job_offer import JobOffer
 from .modality import Modality
-from .profile_terms import ProfileTerms
 from .seniority import Seniority, detect_seniority
+from .skill_coverage import Coverage, SkillCoverage
 from .text_match import contains_term
 
 MASTERED_WEIGHT = 10
@@ -42,17 +42,17 @@ def round_half_up(numerator: int, denominator: int) -> int:
     return (2 * numerator + denominator) // (2 * denominator)
 
 
-def _stack_fit(technologies: tuple[str, ...], terms: ProfileTerms) -> int:
-    """Porcentaje ponderado de lo que pide la oferta que cubre el perfil."""
-    if not technologies:
+def _stack_fit(skills: tuple[SkillCoverage, ...]) -> int:
+    """Porcentaje ponderado de lo que pide la oferta que cubre el stack."""
+    if not skills:
         return 50
-    found = 0
-    for technology in technologies:
-        if any(contains_term(technology, t) for t in terms.mastered):
-            found += MASTERED_WEIGHT
-        elif any(contains_term(technology, t) for t in terms.learning):
-            found += LEARNING_WEIGHT
-    return round_half_up(100 * found, MASTERED_WEIGHT * len(technologies))
+    weights = {
+        Coverage.FULL: MASTERED_WEIGHT,
+        Coverage.PARTIAL: LEARNING_WEIGHT,
+        Coverage.NONE: 0,
+    }
+    found = sum(weights[s.coverage] for s in skills)
+    return round_half_up(100 * found, MASTERED_WEIGHT * len(skills))
 
 
 def _seniority(offer: JobOffer, desired: Seniority) -> int:
@@ -108,16 +108,15 @@ def _company_size(offer: JobOffer, criteria: Criteria) -> int:
 def score_offer(
     offer: JobOffer,
     criteria: Criteria,
-    terms: ProfileTerms,
-    technologies: tuple[str, ...],
+    skills: tuple[SkillCoverage, ...],
 ) -> ScoredOffer:
     """Puntúa la oferta con la rúbrica de los criterios.
 
-    `technologies` es la lista que exige la oferta, ya extraída.
+    `skills` son las habilidades que exige la oferta con su cobertura, ya juzgadas.
     """
     preferences = criteria.preferences
     subscores = Subscores(
-        stack_fit=_stack_fit(technologies, terms),
+        stack_fit=_stack_fit(skills),
         seniority=_seniority(offer, preferences.desired_seniority),
         modality_and_location=_modality_and_location(offer, preferences.locations),
         salary=_salary(offer, criteria),
