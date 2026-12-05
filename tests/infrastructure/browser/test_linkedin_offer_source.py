@@ -26,10 +26,10 @@ from job_helper.domain.errors import RiskDetectedError, RunBlockedError
 from job_helper.domain.human_pacer import HumanPacer
 from job_helper.domain.modality import Modality
 from job_helper.domain.offer_detail import extract_offer_detail
-from job_helper.domain.profile_terms import ProfileTerms
 from job_helper.domain.risk import RiskSignal
 from job_helper.domain.scoring import score_offer
 from job_helper.domain.seniority import Seniority
+from job_helper.domain.skill_coverage import Coverage, SkillCoverage
 from job_helper.infrastructure.browser.linkedin_offer_source import (
     LinkedInOfferSource,
 )
@@ -431,8 +431,8 @@ def test_offer_gets_description_from_linkedin_heading() -> None:
 
     result = rig.source.collect(criteria, frozenset())
 
-    terms = ProfileTerms(mastered=("python",), learning=())
+    judged = (SkillCoverage("Python", Coverage.FULL),)
     assert result.offers
     for offer in result.offers:
         assert offer.description == "Buscamos experiencia con Python."
-        assert score_offer(offer, criteria, terms, ("Python",)).subscores.stack_fit > 0
+        assert score_offer(offer, criteria, judged).subscores.stack_fit > 0

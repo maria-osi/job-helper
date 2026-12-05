@@ -15,7 +15,7 @@ from job_helper.application.semantic_memory import MemorizedOffer, SemanticMemor
 from job_helper.application.technology_extractor import TechnologyExtractor
 from job_helper.domain.cataloged_offer import CatalogedOffer
 from job_helper.domain.offer_state import OfferState
-from job_helper.domain.profile_terms import extract_profile_terms
+from job_helper.domain.profile_terms import extract_stack_text
 from job_helper.domain.scoring import ScoredOffer, score_offer
 
 SHORTLIST_SIZE = 5
@@ -49,17 +49,17 @@ def build_daily_shortlist(
         collected = run.source.collect(criteria, known)
         run.brake.finish(RunResult.COMPLETED)
 
-        terms = extract_profile_terms(profile)
+        stack = extract_stack_text(profile)
         threshold = criteria.limits.fit_threshold
         new_offers = [o for o in collected.offers if o.linkedin_id not in known]
         # Se extrae todo el lote antes de guardar nada: si falla, no queda
         # memoria, catálogo ni estado a medias.
-        technologies = {
-            o.linkedin_id: extractor.extract(o.title, o.description) for o in new_offers
+        judgments = {
+            o.linkedin_id: extractor.extract(o.title, o.description, stack)
+            for o in new_offers
         }
         scored = [
-            score_offer(o, criteria, terms, technologies[o.linkedin_id])
-            for o in new_offers
+            score_offer(o, criteria, judgments[o.linkedin_id]) for o in new_offers
         ]
         passing = [s for s in scored if s.total >= threshold]
         shortlist = tuple(
@@ -91,7 +91,8 @@ def build_daily_shortlist(
                     subscores=item.subscores,
                     total=item.total,
                     saved_at=clock(),
-                    technologies=technologies[offer.linkedin_id],
+                    technologies=tuple(j.skill for j in judgments[offer.linkedin_id]),
+                    skills=judgments[offer.linkedin_id],
                 )
             )
             state.mark_state(offer.linkedin_id, OfferState.VISTO)
