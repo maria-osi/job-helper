@@ -31,6 +31,10 @@ class BrowserPage(Protocol):
         """Desplaza la página `pixels` hacia abajo."""
         ...
 
+    def clear_search(self) -> None:
+        """Vacía el cuadro de búsqueda."""
+        ...
+
     def type_character(self, character: str) -> None:
         """Escribe `character` en el cuadro de búsqueda."""
         ...

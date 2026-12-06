@@ -82,6 +82,9 @@ class FakePage:
     def scroll(self, pixels: int) -> None:
         pass
 
+    def clear_search(self) -> None:
+        pass
+
     def type_character(self, character: str) -> None:
         pass
 

@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 
 from .job_offer import TrustSignal
-from .modality import Modality
+from .modality import Modality, find_modality
 from .text_match import normalize
 from .visible_text import VisibleElement, visible_text
 
@@ -32,16 +32,6 @@ _TRUST_PATTERNS: tuple[tuple[TrustSignal, re.Pattern[str]], ...] = (
 _SIZE_RANGE = re.compile(
     rf"(?<!\w)({_NUMBER})\s*[-‐-―]\s*({_NUMBER})\s+empleados(?!\w)"
 )
-_MODALITY_TEXTS = {
-    "en remoto": Modality.REMOTE,
-    "remoto": Modality.REMOTE,
-    "remote": Modality.REMOTE,
-    "hibrido": Modality.HYBRID,
-    "hybrid": Modality.HYBRID,
-    "presencial": Modality.ONSITE,
-    "on-site": Modality.ONSITE,
-    "onsite": Modality.ONSITE,
-}
 _APPLICANTS = re.compile(
     rf"^(?:{_NUMBER}\s+(?:solicitudes|applicants)"
     rf"|mas\s+de\s+{_NUMBER}\s+personas\s+han\s+hecho\s+clic\s+en\b.*solicitar\b.*"
@@ -97,7 +87,7 @@ def _company_size(text: str) -> tuple[int, int] | None:
 
 def _modality(outside: list[str]) -> Modality | None:
     for line in outside:
-        found = _MODALITY_TEXTS.get(normalize(line).strip())
+        found = find_modality(line)
         if found is not None:
             return found
     return None

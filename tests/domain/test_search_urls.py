@@ -4,8 +4,10 @@ from collections.abc import Callable
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
+import pytest
+
 from job_helper.domain.criteria import Criteria, Search
-from job_helper.domain.modality import Modality
+from job_helper.domain.modality import MODALITY_TEXTS, Modality
 from job_helper.domain.search_urls import (
     BASE_URL,
     SearchTarget,
@@ -143,7 +145,9 @@ def test_search_targets_split_url_and_keywords(criteria: CriteriaFactory) -> Non
 
     (target,) = build_search_targets(criteria(searches=(search,)))
 
-    assert target.keywords == "Python Developer OR Data Engineer"
+    assert "Python Developer" in target.keywords
+    assert "Data Engineer" in target.keywords
+    assert " OR " not in target.keywords
     assert _query(target.url) == {
         "location": ["Madrid"],
         "f_TPR": ["r86400"],
@@ -171,7 +175,9 @@ def test_search_targets_keep_order_without_duplicates(
         criteria(searches=(first, second, _search(roles=("alpha",))))
     )
 
-    assert [target.keywords for target in targets] == ["alpha", "beta"]
+    assert len(targets) == 2
+    assert "alpha" in targets[0].keywords
+    assert "beta" in targets[1].keywords
     assert build_search_targets(criteria(searches=())) == ()
 
 
@@ -200,3 +206,125 @@ def test_search_target_is_frozen() -> None:
     except AttributeError:
         return
     raise AssertionError("SearchTarget debe ser inmutable")
+
+
+def _phrase(criteria: CriteriaFactory, **changes: Any) -> str:
+    (target,) = build_search_targets(criteria(searches=(_search(**changes),)))
+    return target.keywords
+
+
+def _written(modality: Modality) -> str:
+    return MODALITY_TEXTS[modality][0]
+
+
+_NOTHING: dict[str, Any] = {
+    "roles": (),
+    "locations": (),
+    "modalities": (),
+    "posted_within": "",
+}
+
+
+def test_phrase_has_the_four_criteria(criteria: CriteriaFactory) -> None:
+    text = _phrase(
+        criteria,
+        roles=("Rol Alfa", "Rol Beta"),
+        locations=("Ciudad Falsa",),
+        modalities=(Modality.REMOTE, Modality.HYBRID),
+        posted_within="f_TPR=r86400",
+    )
+
+    for expected in (
+        "Rol Alfa",
+        "Rol Beta",
+        "Ciudad Falsa",
+        _written(Modality.REMOTE),
+        _written(Modality.HYBRID),
+        "24 horas",
+    ):
+        assert expected in text
+    assert _written(Modality.ONSITE) not in text
+    assert " OR " not in text
+    assert "r86400" not in text
+
+
+@pytest.mark.parametrize(
+    ("posted", "amount", "unit"),
+    [
+        ("r86400", "24", "horas"),
+        ("f_TPR=r86400", "24", "horas"),
+        ("r7200", "2", "horas"),
+        ("r5400", "2", "horas"),
+        ("r90000", "25", "horas"),
+        ("r172800", "2", "días"),
+        ("r604800", "7", "días"),
+        ("f_TPR=r2592000", "30", "días"),
+    ],
+)
+def test_phrase_expresses_age_in_hours_or_days(
+    criteria: CriteriaFactory, posted: str, amount: str, unit: str
+) -> None:
+    text = _phrase(criteria, posted_within=posted)
+
+    assert f"{amount} {unit}" in text
+
+
+@pytest.mark.parametrize("posted", ["r3600", "r1"])
+def test_phrase_expresses_up_to_one_hour(
+    criteria: CriteriaFactory, posted: str
+) -> None:
+    assert "hora" in _phrase(criteria, posted_within=posted)
+
+
+@pytest.mark.parametrize(
+    "posted", ["", "   ", "f_TPR=", "r0", "86400", "r-5", "r1.5", "semana"]
+)
+def test_phrase_ignores_age_with_other_format(
+    criteria: CriteriaFactory, posted: str
+) -> None:
+    text = _phrase(criteria, posted_within=posted)
+
+    assert text == _phrase(criteria, posted_within="")
+    assert not any(character.isdigit() for character in text)
+
+
+def test_phrase_ignores_unknown_modality(criteria: CriteriaFactory) -> None:
+    text = _phrase(criteria, modalities=(Modality.UNKNOWN,), posted_within="")
+
+    assert text == _phrase(criteria, modalities=(), posted_within="")
+    assert "unknown" not in text
+    for modality in MODALITY_TEXTS:
+        assert _written(modality) not in text
+
+
+def test_phrase_without_roles_keeps_the_rest(criteria: CriteriaFactory) -> None:
+    text = _phrase(criteria, roles=())
+
+    assert "Madrid" in text
+    assert _written(Modality.REMOTE) in text
+    assert "24 horas" in text
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {},
+        {"modalities": (Modality.UNKNOWN,)},
+        {"roles": ("  ",), "locations": ("",), "posted_within": "semana"},
+    ],
+)
+def test_phrase_is_empty_when_nothing_contributes(
+    criteria: CriteriaFactory, changes: dict[str, Any]
+) -> None:
+    assert _phrase(criteria, **(_NOTHING | changes)) == ""
+
+
+def test_phrase_ignores_the_rest_of_the_criteria(criteria: CriteriaFactory) -> None:
+    with_languages = build_search_targets(
+        criteria(searches=(_search(),), accepted_languages=("idioma ficticio",))
+    )
+    without_languages = build_search_targets(
+        criteria(searches=(_search(),), accepted_languages=())
+    )
+
+    assert with_languages == without_languages
