@@ -1,10 +1,11 @@
 """LinkedInOfferSource con página falsa, RunBrake real y esperas registradas."""
 
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -23,7 +24,7 @@ from job_helper.domain.criteria import (
     Search,
 )
 from job_helper.domain.errors import RiskDetectedError, RunBlockedError
-from job_helper.domain.human_pacer import HumanPacer
+from job_helper.domain.human_pacer import KEYSTROKE_GAP_RANGE, HumanPacer
 from job_helper.domain.modality import Modality
 from job_helper.domain.offer_detail import extract_offer_detail
 from job_helper.domain.risk import RiskSignal
@@ -74,7 +75,10 @@ class FakeClock:
 
 
 class FakePage:
-    """Sirve el HTML por URL; solo expone lectura. `risky` sustituye url y título."""
+    """Sirve el HTML por URL y registra el tecleo. `risky` sustituye url y título.
+
+    `risky_after_submit` activa esa sustitución al enviar la búsqueda.
+    """
 
     def __init__(
         self,
@@ -82,12 +86,15 @@ class FakePage:
         risky: dict[str, tuple[str, str]] | None = None,
         events: list[str] | None = None,
         detail_html: str = DETAIL_HTML,
+        risky_after_submit: tuple[str, str] | None = None,
     ) -> None:
         self.search_html = search_html
         self.detail_html = detail_html
         self.risky = risky or {}
         self.events = events if events is not None else []
         self.gotos: list[str] = []
+        self.typed: list[str] = []
+        self.risky_after_submit = risky_after_submit
         self._url = "about:blank"
         self._requested = ""
 
@@ -115,6 +122,15 @@ class FakePage:
 
     def scroll(self, pixels: int) -> None:
         self.events.append("scroll")
+
+    def type_character(self, character: str) -> None:
+        self.events.append("type")
+        self.typed.append(character)
+
+    def submit_search(self) -> None:
+        self.events.append("submit")
+        if self.risky_after_submit is not None:
+            self.risky[self._requested] = self.risky_after_submit
 
 
 @dataclass
@@ -225,9 +241,12 @@ def test_order_per_search_and_per_detail() -> None:
 
     result = rig.source.collect(make_criteria(), frozenset())
 
+    keywords = "rol 0"
     scrolls = ["scroll", "wait"] * STEPS
     assert rig.events == [
-        *["goto", "title", "wait"],
+        *["goto", "title", "type"],
+        *(["wait", "type"] * (len(keywords) - 1)),
+        *["submit", "title", "wait"],
         *scrolls,
         "content",
         *(["goto", "title", "wait", *scrolls, "content", "wait"] * 3),
@@ -235,8 +254,9 @@ def test_order_per_search_and_per_detail() -> None:
     pacer = HumanPacer(random.Random(SEED))
     description = extract_offer_detail(DETAIL_HTML).description
     assert description is not None
-    expected = [pacer.initial_wait()] + [pacer.step_gap() for _ in range(STEPS)]
-    assert rig.waits[: STEPS + 1] == expected
+    expected = [pacer.keystroke_gap() for _ in keywords[1:]]
+    expected += [pacer.initial_wait()] + [pacer.step_gap() for _ in range(STEPS)]
+    assert rig.waits[: len(expected)] == expected
     assert [o.linkedin_id for o in result.offers] == ["111", "222", "333"]
     assert rig.page.gotos[1:] == [f"{VIEW_BASE}{n}" for n in (111, 222, 333)]
     assert result.budget.searches == 1
@@ -436,3 +456,120 @@ def test_offer_gets_description_from_linkedin_heading() -> None:
     for offer in result.offers:
         assert offer.description == "Buscamos experiencia con Python."
         assert score_offer(offer, criteria, judged).subscores.stack_fit > 0
+
+
+def with_roles(criteria: Criteria, *roles: str) -> Criteria:
+    return replace(criteria, searches=(replace(criteria.searches[0], roles=roles),))
+
+
+@pytest.mark.parametrize(
+    ("roles", "text"),
+    [
+        (
+            ("Python Developer", "Data Engineer"),
+            "Python Developer OR Data Engineer",
+        ),
+        (
+            ("Ingeniería de Datos", "Diseño UX \U0001d400 数据"),
+            "Ingeniería de Datos OR Diseño UX \U0001d400 数据",
+        ),
+    ],
+)
+def test_keywords_are_typed_one_character_at_a_time(
+    roles: tuple[str, ...], text: str
+) -> None:
+    criteria = with_roles(make_criteria(), *roles)
+    rig = make_rig(criteria)
+
+    rig.source.collect(criteria, frozenset())
+
+    query = parse_qs(urlsplit(rig.page.gotos[0]).query)
+    assert rig.page.gotos[0].startswith(SEARCH_BASE)
+    assert set(query) == {"location", "f_TPR", "f_WT"}
+    assert rig.page.typed == list(text)
+    typing = ["type", *(["wait", "type"] * (len(text) - 1)), "submit"]
+    start = rig.events.index("type")
+    assert rig.events[:start] == ["goto", "title"]
+    assert rig.events[start : start + len(typing)] == typing
+    assert rig.events.index("submit") < rig.events.index("scroll")
+
+
+def test_typing_waits_come_from_the_pacer() -> None:
+    criteria = with_roles(make_criteria(), "Python Developer")
+    rig = make_rig(criteria)
+
+    rig.source.collect(criteria, frozenset())
+
+    pacer = HumanPacer(random.Random(SEED))
+    gaps = len("Python Developer") - 1
+    assert rig.waits[:gaps] == [pacer.keystroke_gap() for _ in range(gaps)]
+    low, high = KEYSTROKE_GAP_RANGE
+    assert all(low <= seconds <= high for seconds in rig.waits[:gaps])
+    assert rig.waits[gaps] == pacer.initial_wait()
+
+
+def test_search_without_roles_types_nothing() -> None:
+    criteria = with_roles(make_criteria())
+    rig = make_rig(criteria)
+
+    result = rig.source.collect(criteria, frozenset())
+
+    assert "type" not in rig.events
+    assert "submit" not in rig.events
+    assert rig.events[:3] == ["goto", "title", "wait"]
+    assert "keywords" not in parse_qs(urlsplit(rig.page.gotos[0]).query)
+    assert result.budget.searches == 1
+    assert result.budget.offers_opened == 3
+
+
+@pytest.mark.parametrize(
+    ("real_url", "title", "signal"),
+    [
+        ("https://www.linkedin.com/checkpoint/x", "Página", RiskSignal.CAPTCHA),
+        (
+            "https://www.linkedin.com/feed/",
+            "Actividad inusual",
+            RiskSignal.UNUSUAL_ACTIVITY,
+        ),
+        ("https://www.linkedin.com/login", "Página", RiskSignal.SESSION_CLOSED),
+    ],
+)
+def test_brake_observes_results_page_after_submit(
+    real_url: str, title: str, signal: RiskSignal
+) -> None:
+    criteria = make_criteria()
+    page = FakePage(risky_after_submit=(real_url, title))
+    rig = make_rig(criteria, page)
+
+    with pytest.raises(RiskDetectedError) as raised:
+        rig.source.collect(criteria, frozenset())
+
+    assert raised.value.signal is signal
+    assert rig.block.calls == [signal]
+    assert rig.events[-2:] == ["submit", "title"]
+    assert "scroll" not in rig.events
+    assert "content" not in rig.events
+    assert len(page.gotos) == 1
+    assert "rol 0" not in repr(raised.value) + str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("rule", "term", "opened", "emitted"),
+    [
+        ("title_words", "Data Engineer", ["111", "333"], ["111", "333"]),
+        ("companies", "Ejemplo S.L.", ["111", "333"], ["111", "333"]),
+        ("technologies", "Data Engineer", ["111", "222", "333"], ["111", "333"]),
+        ("technologies", "Segunda línea", ["111", "222", "333"], []),
+    ],
+)
+def test_first_filter_is_lenient_second_filter_still_strict(
+    rule: str, term: str, opened: list[str], emitted: list[str]
+) -> None:
+    criteria = make_criteria(**{rule: (term,)})
+    rig = make_rig(criteria)
+
+    result = rig.source.collect(criteria, frozenset())
+
+    assert rig.page.gotos[1:] == [f"{VIEW_BASE}{n}" for n in opened]
+    assert result.budget.offers_opened == len(opened)
+    assert [o.linkedin_id for o in result.offers] == emitted

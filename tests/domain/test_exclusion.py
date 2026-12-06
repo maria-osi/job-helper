@@ -13,7 +13,7 @@ from job_helper.domain.criteria import (
     Rules,
     SalaryPreference,
 )
-from job_helper.domain.exclusion import ExclusionDecision, exclude_offer
+from job_helper.domain.exclusion import ExclusionDecision, exclude_card, exclude_offer
 from job_helper.domain.job_offer import AnnualSalary, JobOffer
 from job_helper.domain.modality import Modality
 from job_helper.domain.seniority import Seniority
@@ -374,3 +374,114 @@ def test_scoring_data_does_not_change_the_decision(
     }
     result = exclude_offer(offer(), criteria(**changes))
     assert result == KEPT
+
+
+@pytest.mark.parametrize(
+    ("title", "company", "list_name", "term", "rule"),
+    [
+        (
+            "Prácticas de verano",
+            "Ejemplo Software S.L.",
+            "title_words",
+            "prácticas",
+            "title_words",
+        ),
+        (
+            "Desarrollador backend",
+            "Ejemplo Selección S.A.",
+            "companies",
+            "ejemplo selección s.a.",
+            "companies",
+        ),
+    ],
+)
+def test_exclude_card_discards_title_words_and_companies(
+    offer: OfferFactory,
+    criteria: CriteriaFactory,
+    exclusions: ExclusionsFactory,
+    title: str,
+    company: str,
+    list_name: str,
+    term: str,
+    rule: str,
+) -> None:
+    result = exclude_card(
+        offer(title=title, company=company),
+        criteria(exclusions=exclusions(**{list_name: (term,)})),
+    )
+    assert result == discarded(rule)
+
+
+@pytest.mark.parametrize(
+    ("title", "exclusion_field", "term"),
+    [
+        ("Desarrollador COBOL", "technologies", "cobol"),
+        ("Backend developer", "technologies", "backend"),
+    ],
+)
+def test_exclude_card_keeps_card_that_exclude_offer_discards(
+    offer: OfferFactory,
+    criteria: CriteriaFactory,
+    exclusions: ExclusionsFactory,
+    title: str,
+    exclusion_field: str,
+    term: str,
+) -> None:
+    card = offer(title=title, description=None)
+    rules = criteria(exclusions=exclusions(**{exclusion_field: (term,)}))
+
+    assert exclude_offer(card, rules) == discarded("technologies")
+    assert exclude_card(card, rules) == KEPT
+
+
+def test_exclude_card_keeps_card_in_unaccepted_language(
+    offer: OfferFactory, criteria: CriteriaFactory
+) -> None:
+    card = offer(title="mercado francés", description=None)
+    rules = criteria(accepted_languages=("español", "inglés", "alemán"))
+
+    assert exclude_offer(card, rules) == discarded("language")
+    assert exclude_card(card, rules) == KEPT
+
+
+def test_exclude_card_keeps_card_with_other_modality_and_location(
+    offer: OfferFactory, criteria: CriteriaFactory
+) -> None:
+    card = offer(modality=Modality.ONSITE, location="Barcelona")
+    base = criteria()
+    preferences = Preferences(
+        locations=("Madrid",),
+        salary=base.preferences.salary,
+        modality=Modality.REMOTE,
+        desired_seniority=base.preferences.desired_seniority,
+        company_size=base.preferences.company_size,
+        company_trust_signals=base.preferences.company_trust_signals,
+    )
+    rules = criteria(preferences=preferences)
+
+    assert exclude_offer(card, rules) == discarded("modality")
+    assert exclude_card(card, rules) == KEPT
+
+
+def test_exclude_card_title_words_win_over_companies(
+    offer: OfferFactory, criteria: CriteriaFactory, exclusions: ExclusionsFactory
+) -> None:
+    result = exclude_card(
+        offer(title="Prácticas", company="Ejemplo Software S.L."),
+        criteria(
+            exclusions=exclusions(
+                title_words=("prácticas",), companies=("Ejemplo Software S.L.",)
+            )
+        ),
+    )
+    assert result == discarded("title_words")
+
+
+def test_exclude_card_without_clear_rules_keeps_everything(
+    offer: OfferFactory, criteria: CriteriaFactory, exclusions: ExclusionsFactory
+) -> None:
+    rules = criteria(
+        exclusions=exclusions(technologies=("python",), description_words=("x",))
+    )
+    for title in ("Prácticas", "Desarrollador Python", "Intern"):
+        assert exclude_card(offer(title=title), rules) == KEPT

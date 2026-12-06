@@ -6,12 +6,12 @@ Recibir cada día, solo para mí, las 5 ofertas de LinkedIn que mejor encajan co
 
 ## Alcance
 
-- **Dentro:** leer LinkedIn en solo lectura con pausas humanas; juzgar con un modelo de la API de IA qué habilidades exige cada oferta nueva y si mi stack las cubre, y puntuar las ofertas de forma determinista a partir de ese juicio guardado y de mis criterios locales; recordar el estado de cada oferta; guardar una memoria semántica local y un catálogo local de las ofertas puntuadas; responder en un notebook a preguntas sobre ese catálogo con un modelo de lenguaje (Claude); mostrar el resultado en notebooks.
-- **Fuera:** iniciar sesión de forma automática; escribir en LinkedIn (mensajes, conexiones, candidaturas); uso multiusuario; ocultar la automatización ante LinkedIn.
+- **Dentro:** leer LinkedIn con pausas humanas, escribiendo solo las palabras de la búsqueda en su cuadro de búsqueda; juzgar con un modelo de la API de IA qué habilidades exige cada oferta nueva y si mi stack las cubre, y puntuar las ofertas de forma determinista a partir de ese juicio guardado y de mis criterios locales; recordar el estado de cada oferta; guardar una memoria semántica local y un catálogo local de las ofertas puntuadas; responder en un notebook a preguntas sobre ese catálogo con un modelo de lenguaje (Claude); mostrar el resultado en notebooks.
+- **Fuera:** iniciar sesión de forma automática; hacer clic en LinkedIn; escribir en LinkedIn fuera del cuadro de búsqueda (mensajes, conexiones, candidaturas); uso multiusuario; ocultar la automatización ante LinkedIn.
 
 ## Principios
 
-- Solo lectura en LinkedIn.
+- Solo lectura en LinkedIn, con una única excepción: escribir las palabras de la búsqueda en el cuadro de búsqueda y enviarla. Sigue prohibido hacer clic, aplicar a ofertas, enviar mensajes e iniciar sesión.
 - El freno de emergencia nunca se desbloquea solo: lo borra la persona a mano.
 - El perfil, los criterios y los datos se quedan en local y fuera de git. Solo salen datos hacia dos APIs externas:
   - La API de IA configurada recibe el texto del perfil y el título y la descripción de cada oferta guardada para calcular embeddings, y el título y la descripción de cada oferta nueva, junto con el texto de las secciones «Dominado» y «En aprendizaje» del perfil (sin «Qué busco» ni el resto del perfil), para juzgar la cobertura de sus habilidades. `stack_fit` es determinista sobre el juicio guardado.

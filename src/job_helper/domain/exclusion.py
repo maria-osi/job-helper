@@ -29,6 +29,20 @@ def _matches_any(text: str | None, terms: Iterable[str]) -> bool:
     return any(contains_term(text, term) for term in terms)
 
 
+def exclude_card(card: JobOffer, criteria: Criteria) -> ExclusionDecision:
+    """Primer filtro, con los datos de la tarjeta: solo reglas claras.
+
+    Aplica `title_words` al título y `companies` a la empresa. El resto de
+    reglas espera a `exclude_offer`, que ya ve la descripción.
+    """
+    exclusions = criteria.exclusions
+    if _matches_any(card.title, exclusions.title_words):
+        return _discard("title_words")
+    if _matches_any(card.company, exclusions.companies):
+        return _discard("companies")
+    return _KEPT
+
+
 def exclude_offer(offer: JobOffer, criteria: Criteria) -> ExclusionDecision:
     """Evalúa las reglas de exclusión en orden y devuelve la primera que coincide."""
     exclusions = criteria.exclusions

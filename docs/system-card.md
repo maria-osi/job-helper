@@ -5,7 +5,7 @@ Fecha: 2026-12-04.
 
 ## Descripción del sistema
 
-job-helper es una herramienta personal que cada día entrega hasta cinco ofertas de LinkedIn que encajan con el perfil de la persona usuaria. Lee LinkedIn en solo lectura desde un Chrome controlado, puntúa las ofertas con reglas fijas sobre el perfil y los criterios locales, recuerda el estado de cada oferta, guarda cada oferta puntuada en un catálogo local y muestra el resultado en un notebook. Un segundo notebook, el chat de ofertas, responde con Claude (API de Anthropic) preguntas en lenguaje natural sobre ese catálogo. Se ejecuta en el ordenador de la persona, sin servidor.
+job-helper es una herramienta personal que cada día entrega hasta cinco ofertas de LinkedIn que encajan con el perfil de la persona usuaria. Lee LinkedIn desde un Chrome controlado, donde solo escribe las palabras de la búsqueda en el cuadro de búsqueda y la envía. Puntúa las ofertas con reglas fijas sobre el perfil y los criterios locales, recuerda el estado de cada oferta, guarda cada oferta puntuada en un catálogo local y muestra el resultado en un notebook. Un segundo notebook, el chat de ofertas, responde con Claude (API de Anthropic) preguntas en lenguaje natural sobre ese catálogo. Se ejecuta en el ordenador de la persona, sin servidor.
 
 El dominio puntúa cada oferta de 0 a 100 con seis subpuntuaciones y reglas fijas a partir del juicio de cobertura de habilidades que la API de IA hizo de la oferta y se guardó (habilidades frente al stack del perfil, nivel deseado, modalidad y ubicación, salario, confianza y tamaño de la empresa). El caso de uso `build_daily_shortlist` recoge ofertas con el freno y el presupuesto de volumen, descarta las ya vistas, rechazadas o solicitadas y pide el juicio de cobertura de las ofertas nuevas y devuelve hasta cinco. Guarda el perfil y cada oferta puntuada, entre en la lista o no, en una memoria semántica local y en el catálogo, y las marca `visto`. `build_purge_old_offers` suprime a mano, de la memoria y del catálogo, las ofertas con más de 30 días y 5 años de bloqueo. `build_find_offers` (issue #16) recibe una pregunta, hace que Claude la convierta en un periodo y unos términos, elige en el catálogo hasta cinco ofertas con código determinista, calcula el resumen (número, empresas, modalidades y rango salarial) y hace que Claude redacte el texto del resumen y una frase por oferta. Lo lanzan `notebooks/daily_shortlist.ipynb` y `notebooks/offer_chat.ipynb`.
 
@@ -15,7 +15,7 @@ Fuente: README.md; docs/ARCHITECTURE.md; entrevista (2026-12-04), issues #11 a #
 
 - **Uso previsto:** ayudar a la persona a decidir en qué ofertas fijarse, sin repetir las que ya vio, rechazó o solicitó.
 - **Usuarios:** una sola persona, la responsable del proyecto, en una actividad personal no profesional.
-- **Fuera de uso:** iniciar sesión de forma automática; escribir en LinkedIn (mensajes, conexiones, candidaturas); uso multiusuario; puntuar o clasificar personas; ocultar la automatización ante LinkedIn.
+- **Fuera de uso:** iniciar sesión de forma automática; hacer clic en LinkedIn; escribir en LinkedIn fuera del cuadro de búsqueda (mensajes, conexiones, candidaturas); uso multiusuario; puntuar o clasificar personas; ocultar la automatización ante LinkedIn.
 
 Fuente: docs/CONSTITUTION.md, sección «Alcance»; entrevista (2026-12-04)
 
@@ -31,7 +31,7 @@ Fuente: pyproject.toml; `src/job_helper/infrastructure/ai/`; entrevista (2026-12
 ## Evaluación
 
 - **Pruebas:** `uv run pytest`, sin red, sin LinkedIn y sin servicios reales, con dobles y datos ficticios. `uv run ruff check`, `uv run ruff format --check` y `uv run lint-imports` comprueban estilo y fronteras entre capas.
-- **Supervisión humana:** la persona decide siempre qué ofertas mira y a cuáles aplica. El sistema no actúa sobre LinkedIn.
+- **Supervisión humana:** la persona decide siempre qué ofertas mira y a cuáles aplica. En LinkedIn, el sistema busca, abre ofertas, hace scroll y las lee; lo único que escribe son las palabras de la búsqueda en el cuadro de búsqueda, que envía. No hace clic, no aplica a ofertas, no envía mensajes y no inicia sesión.
 - **Registro local de trazas:** no hay monitoreo local declarado.
 
 Fuente: AGENTS.md, sección «Comandos»; docs/CONSTITUTION.md, sección «Principios»; entrevista (2026-12-04)

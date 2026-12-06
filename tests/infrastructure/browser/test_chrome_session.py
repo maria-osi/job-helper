@@ -82,6 +82,12 @@ class FakePage:
     def scroll(self, pixels: int) -> None:
         pass
 
+    def type_character(self, character: str) -> None:
+        pass
+
+    def submit_search(self) -> None:
+        pass
+
 
 class FakeConnection:
     def __init__(
