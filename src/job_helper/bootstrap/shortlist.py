@@ -16,6 +16,7 @@ from job_helper.domain.scoring import ScoredOffer
 from job_helper.infrastructure.ai.ai_technology_extractor import (
     AiTechnologyExtractor,
 )
+from job_helper.infrastructure.ai.groq_client import GroqClient
 from job_helper.infrastructure.ai.mem0_memory import Mem0SemanticMemory
 from job_helper.infrastructure.ai.offer_state_store import SqliteOfferStateStore
 from job_helper.infrastructure.ai.settings import (
@@ -37,6 +38,7 @@ from job_helper.infrastructure.browser.chrome_session import (
 from job_helper.infrastructure.browser.linkedin_offer_source import (
     LinkedInOfferSource,
 )
+from job_helper.infrastructure.browser.pause import pause
 from job_helper.infrastructure.storage.criteria_file import (
     CriteriaFileError,
     FileCriteriaSource,
@@ -81,7 +83,7 @@ def build_daily_shortlist_service(
         state=SqliteOfferStateStore(data_dir),
         memory=memory,
         catalog=SqliteOfferCatalog(data_dir),
-        extractor=AiTechnologyExtractor(ai),
+        extractor=AiTechnologyExtractor(GroqClient(ai, pause)),
         clock=_utc_now,
         new_run=new_run,
     )

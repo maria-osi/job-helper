@@ -2,7 +2,7 @@
 
 Ayuda para mi búsqueda de trabajo: una lista diaria con las 5 ofertas de LinkedIn que mejor encajan con mi perfil.
 
-**Estado:** el proyecto puntúa las ofertas de LinkedIn y arma la lista diaria de hasta cinco. El dominio modela la oferta, los criterios, la exclusión, la puntuación determinista a partir del juicio de cobertura guardado, el estado de cada oferta, la búsqueda en el catálogo y los plazos de conservación. La aplicación tiene los casos de uso `build_daily_shortlist`, `build_purge_old_offers` y `build_find_offers`, el freno (`RunBrake`) y los puertos, entre ellos `TechnologyExtractor`. La infraestructura lee `criteria.yaml` y `profile.md`, abre la sesión de Chrome, recoge ofertas (`LinkedInOfferSource`), guarda el estado y el catálogo de ofertas en SQLite, la memoria semántica en Mem0 con Qdrant y habla con Claude. El paquete `job_helper.bootstrap` monta los casos de uso. El notebook `notebooks/daily_shortlist.ipynb` ejecuta la lista diaria y `notebooks/offer_chat.ipynb` responde preguntas sobre las ofertas guardadas.
+**Estado:** el proyecto puntúa las ofertas de LinkedIn y arma la lista diaria de hasta cinco. El dominio modela la oferta, los criterios, la exclusión, la puntuación determinista a partir del juicio de cobertura guardado, el estado de cada oferta, la búsqueda en el catálogo y los plazos de conservación. La aplicación tiene los casos de uso `build_daily_shortlist`, `build_purge_old_offers` y `build_find_offers`, el freno (`RunBrake`) y los puertos, entre ellos `TechnologyExtractor`. La infraestructura lee `criteria.yaml` y `profile.md`, abre la sesión de Chrome, recoge ofertas (`LinkedInOfferSource`), guarda el estado y el catálogo de ofertas en SQLite, la memoria semántica en Mem0 con Qdrant y embeddings de Ollama, y habla con Groq. El paquete `job_helper.bootstrap` monta los casos de uso. El notebook `notebooks/daily_shortlist.ipynb` ejecuta la lista diaria y `notebooks/offer_chat.ipynb` responde preguntas sobre las ofertas guardadas.
 
 ## Puesta en marcha
 
@@ -16,7 +16,7 @@ apm install --frozen
 cp .env.example .env
 ```
 
-Rellena `GITHUB_TOKEN` en `.env`. Las variables `AI_*` solo hacen falta para la lista diaria y el borrado de ofertas (ver [Lista diaria y memoria](#lista-diaria-y-memoria)). `ANTHROPIC_API_KEY` y `ANTHROPIC_MODEL` solo hacen falta para el chat de ofertas (ver [Chat de ofertas](#chat-de-ofertas)). Después ejecuta `/configure-models` en Claude Code.
+Rellena `GITHUB_TOKEN` en `.env`. La lista diaria, el borrado de ofertas y el chat necesitan además `AI_API_KEY` y `AI_CHAT_MODEL` (ver [Variables, Ollama y Qdrant](#variables-ollama-y-qdrant)). Después ejecuta `/configure-models` en Claude Code.
 
 ## Comprobaciones
 
@@ -118,7 +118,7 @@ La recolección lee de cada oferta el nombre y el cargo de las personas reclutad
 - **Finalidad:** mostrarme el contacto de las ofertas que decido abrir, dentro de mi búsqueda de empleo.
 - **Base:** interés legítimo en mi búsqueda de empleo (RGPD 6.1.f).
 - **Conservación de `hiring_contact`:** solo vive en memoria durante la ejecución. No se escribe en disco, ni en el log, ni en mensajes de error, y no se envía a ningún servicio.
-- **Descripción de la oferta:** puede nombrar a personas reclutadoras. Se envía a la API de IA configurada para calcular su embedding y para juzgar la cobertura de sus habilidades, y se guarda en Qdrant, en el historial de Mem0 y en el catálogo local. La descripción conserva 30 días de uso y 5 años bloqueada, y después se suprime con el borrado manual (ver [Plazos y borrado manual](#plazos-y-borrado-manual)). A Anthropic no va la descripción; los campos que sí van están en [Qué sale de tu ordenador en el chat](#qué-sale-de-tu-ordenador-en-el-chat).
+- **Descripción de la oferta:** puede nombrar a personas reclutadoras. Se envía a Groq, fuera de tu ordenador y del Espacio Económico Europeo, para juzgar la cobertura de sus habilidades (ver [Qué sale de tu ordenador](#qué-sale-de-tu-ordenador)). Su embedding se calcula en local con Ollama, y la descripción se guarda en Qdrant, en el historial de Mem0 y en el catálogo local. La descripción conserva 30 días de uso y 5 años bloqueada, y después se suprime con el borrado manual (ver [Plazos y borrado manual](#plazos-y-borrado-manual)). El chat no envía la descripción; los campos que sí envía están en [Qué sale de tu ordenador en el chat](#qué-sale-de-tu-ordenador-en-el-chat).
 - **Derechos:** de `hiring_contact` no queda copia. Si una descripción guardada te nombra, puedes dirigirte a mí como responsable del repositorio para acceder a ella, rectificarla o que la suprima.
 
 ## Lista diaria y memoria
@@ -127,17 +127,17 @@ La recolección lee de cada oferta el nombre y el cargo de las personas reclutad
 
 - Lee `profile.md` y `criteria.yaml`.
 - Recoge ofertas y descarta las que ya conoce por su estado (`visto`, `rechazado` o `aplicado`).
-- Pide a la API de IA configurada qué habilidades exige cada oferta nueva y si tu stack las cubre. Envía título, descripción y el texto de «Dominado» y «En aprendizaje», sin «Qué busco» ni el resto del perfil.
+- Pide a Groq qué habilidades exige cada oferta nueva y si tu stack las cubre. Envía título, descripción y el texto de «Dominado» y «En aprendizaje», sin «Qué busco» ni el resto del perfil.
 - Las puntúa de 0 a 100 con reglas fijas, de forma determinista a partir de ese juicio guardado.
 - Devuelve como máximo cinco con su total, sus seis subpuntuaciones y sus señales de confianza. Una lista vacía no es un error.
 
-`stack_fit` es el porcentaje ponderado de las habilidades de la oferta que cubre tu stack, según el juicio guardado de la IA:
+`stack_fit` es el porcentaje ponderado de las habilidades de la oferta que cubre tu stack, según el juicio guardado del modelo:
 
 - Cada habilidad pesa `MASTERED_WEIGHT` si el juicio es cobertura completa (`full`), `LEARNING_WEIGHT` si es parcial (`partial`) y 0 si no la cubre (`none`). La cuenta se hace en local, sin IA.
 - Una oferta sin habilidades vale 50, el valor neutro.
 - La lista de habilidades se normaliza (sin vacías ni repetidas, máximo 30).
 
-Si la API de IA falla, la lista termina con un error de extracción de mensaje fijo y no guarda ni marca ninguna oferta como `visto`: la siguiente ejecución las recoge de nuevo.
+Si Groq falla, la lista termina con un error de extracción de mensaje fijo y no guarda ni marca ninguna oferta como `visto`: la siguiente ejecución las recoge de nuevo. Si Ollama no responde o falta el modelo de embeddings, la memoria falla con un mensaje fijo, no se marca como `visto` la oferta que no se pudo guardar y el proyecto no descarga ningún modelo.
 
 Recibe la página de Chrome ya abierta, las rutas, `data_dir` y los ajustes de IA: no lee `.env` ni el entorno, y quien lo llama abre y cierra Chrome.
 
@@ -145,15 +145,30 @@ La memoria semántica guarda en Mem0 el perfil (reemplaza la copia anterior) y, 
 
 ### Qué sale de tu ordenador
 
-La API de IA configurada calcula embeddings (`text-embedding-3-small`) y juzga la cobertura de las habilidades de cada oferta nueva. Para los embeddings recibe el texto del perfil y el título y la descripción de cada oferta guardada; para el juicio, el título y la descripción de cada oferta nueva y el texto de «Dominado» y «En aprendizaje» de tu perfil, sin «Qué busco» ni el resto. No recibe `hiring_contact`, la clave de LinkedIn ni el contenido de `data/`. El proveedor y sus subencargados reciben esos textos. Antes de usar datos reales, confirma el contrato de encargo de tratamiento con el proveedor de la API, sus subencargados y las transferencias internacionales.
+El único servicio externo que recibe datos para un modelo es Groq (API compatible con OpenAI, `https://api.groq.com/openai/v1`). Para juzgar la cobertura de las habilidades recibe el título y la descripción de cada oferta nueva y el texto de «Dominado» y «En aprendizaje» de tu perfil, sin «Qué busco» ni el resto. Lo que recibe del chat está en [Qué sale de tu ordenador en el chat](#qué-sale-de-tu-ordenador-en-el-chat). No recibe `hiring_contact`, la sesión de LinkedIn ni el contenido de `data/` fuera de esos campos.
 
-### Variables y Qdrant
+Los embeddings se calculan con Ollama en tu ordenador: el texto del perfil y de las ofertas que se convierten en vectores no sale de él. La configuración exige que Ollama y Qdrant estén en `127.0.0.1` o `localhost`, y sus clientes ignoran los proxies del entorno.
+
+Groq trata esos datos como encargado y necesita contrato de encargo. El envío es una transferencia fuera del Espacio Económico Europeo: Groq declara almacenar en Estados Unidos. El contrato, los subencargados, la conservación, el entrenamiento y las garantías de la transferencia están pendientes: verifícalos antes de usar datos reales.
+
+### Variables, Ollama y Qdrant
 
 | Variable | Uso |
 | --- | --- |
-| `AI_BASE_URL` | URL `http` o `https` de una API compatible con OpenAI que sirva `text-embedding-3-small` y chat completions (por ejemplo, la de OpenAI o la de OpenCode) |
-| `AI_API_KEY` | Clave de la API. Es un secreto: va solo en `.env` |
-| `AI_CHAT_MODEL` | Modelo de chat con el que se juzga la cobertura de las habilidades de las ofertas y que Mem0 exige en su configuración (vacío usa `gpt-4o-mini`). Mem0, sin inferencia, no lo llama |
+| `AI_API_KEY` | Clave de Groq. Es un secreto: va solo en `.env` |
+| `AI_CHAT_MODEL` | Modelo de Groq para el juicio de cobertura y el chat. Obligatorio y sin valor por defecto; `.env.example` trae un ejemplo |
+
+La URL de Groq es fija en el código. `AI_BASE_URL` y `ANTHROPIC_MODEL` ya no se leen: si tu `.env` viene de una versión anterior, pon en `AI_API_KEY` la clave de Groq y en `AI_CHAT_MODEL` un modelo suyo.
+
+Cada petición a Groq espera como máximo 60 segundos. Si Groq responde con un límite de uso (429), la petición espera lo que indique `retry-after` (10 segundos si no lo indica, 60 como máximo) y se reintenta hasta 5 veces, así que un lote grande puede tardar. Otro fallo no se reintenta. Si el límite no se recupera, la ejecución termina en error.
+
+Los embeddings usan Ollama en `127.0.0.1:11434` con el modelo `qwen3-embedding:0.6b` (1024 dimensiones). Instala [Ollama](https://ollama.com/), déjalo en marcha y descarga el modelo una vez:
+
+```bash
+ollama pull qwen3-embedding:0.6b
+```
+
+Ollama se usa solo para embeddings.
 
 Los vectores van a un Qdrant propio en `127.0.0.1:6334`, separado del Qdrant del RAG de documentación. Arráncalo con los datos en `data/mem0-qdrant`:
 
@@ -161,12 +176,14 @@ Los vectores van a un Qdrant propio en `127.0.0.1:6334`, separado del Qdrant del
 docker run -d -p 127.0.0.1:6334:6333 -v "$PWD/data/mem0-qdrant:/qdrant/storage" qdrant/qdrant
 ```
 
-El volumen es obligatorio: sin él los vectores quedan fuera de `data/` y de la carpeta que este proyecto ignora en git. Mem0 guarda su historial en `data/mem0_history.db` y su configuración en `data/mem0/`, y la telemetría de Mem0 queda desactivada. La configuración se valida antes de abrir LinkedIn o guardar nada; un error nombra la variable, nunca su valor.
+El volumen es obligatorio: sin él los vectores quedan fuera de `data/` y de la carpeta que este proyecto ignora en git. Mem0 guarda su historial en `data/mem0_history.db` y su configuración en `data/mem0/`, y la telemetría de Mem0 queda desactivada. La configuración se valida antes de abrir LinkedIn o guardar nada; un error nombra la variable o el campo, nunca su valor.
+
+La memoria guarda en la colección `job_helper_qwen3`. Si vienes de una versión anterior, la colección `job_helper` conserva las ofertas y el perfil que se guardaron en ella. No recibe nada nuevo y sus ofertas no se copian a la nueva. El borrado manual también suprime de ella las ofertas con el plazo vencido, y la lista diaria retira su copia del perfil al guardarlo.
 
 ### Plazos y borrado manual
 
 - A los 30 días de `saved_at`, una oferta queda bloqueada: se conserva solo por obligación de conservación y el flujo normal no la usa.
-- Pasados 5 años de bloqueo, se suprime: se borran su vector de Qdrant, su historial en Mem0 y su fila del catálogo. El perfil y las ofertas recientes o bloqueadas se conservan.
+- Pasados 5 años de bloqueo, se suprime: se borran su vector de Qdrant (también en la colección anterior), su historial en Mem0 y su fila del catálogo. El perfil y las ofertas recientes o bloqueadas se conservan.
 
 Los dos plazos son constantes de la aplicación. El plazo de 5 años es una decisión del proyecto, tomada como criterio general de prescripción de acciones personales (LOPDGDD 32.1); no es un plazo legal verificado. Nada borra de forma automática: lo ejecutas tú.
 
@@ -183,13 +200,13 @@ purge = build_purge_old_offers_service(
 print(f"Ofertas suprimidas: {purge()}")
 ```
 
-Ejecútalo con las variables cargadas, por ejemplo con `uv run --env-file .env python purge.py`. Devuelve cuántas ofertas suprimió de la memoria; el catálogo se limpia con el mismo criterio. Una oferta sin `saved_at` legible no se borra. Si se interrumpe, repetirlo es seguro.
+Ejecútalo con las variables cargadas y Qdrant en marcha, por ejemplo con `uv run --env-file .env python purge.py`. Devuelve cuántas ofertas suprimió de la memoria; el catálogo se limpia con el mismo criterio. Una oferta sin `saved_at` legible no se borra. Si se interrumpe, repetirlo es seguro.
 
 ### Notebook
 
-`list_daily_shortlist(environ=, profile_path=, criteria_path=, data_dir=)` (en `job_helper.bootstrap`) valida la configuración de la API, abre Chrome, ejecuta la lista y cierra la sesión siempre. Sigue siendo síncrona, pero ejecuta la sesión, la recogida y el cierre en un hilo propio sin bucle `asyncio`: así Playwright síncrono funciona dentro del kernel de Jupyter. Las rutas de Chrome salen del padre de `data_dir`, que debe ser `<raíz>/data`. Todo fallo sale como `DailyShortlistError` con un mensaje seguro; los errores desconocidos llevan un texto genérico, sin causa ni valores.
+`list_daily_shortlist(environ=, profile_path=, criteria_path=, data_dir=)` (en `job_helper.bootstrap`) valida la configuración de Groq, Qdrant y Ollama, abre Chrome, ejecuta la lista y cierra la sesión siempre. Sigue siendo síncrona, pero ejecuta la sesión, la recogida y el cierre en un hilo propio sin bucle `asyncio`: así Playwright síncrono funciona dentro del kernel de Jupyter. Las rutas de Chrome salen del padre de `data_dir`, que debe ser `<raíz>/data`. Todo fallo sale como `DailyShortlistError` con un mensaje seguro; los errores desconocidos llevan un texto genérico, sin causa ni valores.
 
-Para usar `notebooks/daily_shortlist.ipynb`: carga el `.env` antes de arrancar Jupyter (`uv run --env-file .env jupyter lab`), con Qdrant levantado y la sesión de LinkedIn iniciada, y ejecuta las celdas en orden. Muestra hasta cinco ofertas con sus seis subpuntuaciones, el total y las señales de confianza. No se ejecuta solo y se guarda sin salidas. Si la sesión está cerrada, muestra el mensaje y puede dejar `data/run-block`: bórralo a mano.
+Para usar `notebooks/daily_shortlist.ipynb`: carga el `.env` antes de arrancar Jupyter (`uv run --env-file .env jupyter lab`), con Qdrant levantado, Ollama en marcha y la sesión de LinkedIn iniciada, y ejecuta las celdas en orden. Muestra hasta cinco ofertas con sus seis subpuntuaciones, el total y las señales de confianza. No se ejecuta solo y se guarda sin salidas. Si la sesión está cerrada, muestra el mensaje y puede dejar `data/run-block`: bórralo a mano.
 
 ## Chat de ofertas
 
@@ -197,27 +214,27 @@ Para usar `notebooks/daily_shortlist.ipynb`: carga el `.env` antes de arrancar J
 
 Cómo responde:
 
-- Claude interpreta la pregunta y devuelve un periodo (`today`, `this_week`, `this_month`, `last_7_days`, `last_30_days` o `any`) y una lista de términos. El código valida esa salida; si no tiene ese formato, falla con `query.invalid`.
+- El modelo de Groq interpreta la pregunta y devuelve un periodo (`today`, `this_week`, `this_month`, `last_7_days`, `last_30_days` o `any`) y una lista de términos. El código valida esa salida; si no tiene ese formato, falla con `query.invalid`.
 - El código, sin modelo, filtra por periodo (con la fecha de visto), descarta las ofertas bloqueadas por el plazo de 30 días y exige cada término como palabra completa en el título o la descripción, sin distinguir mayúsculas ni tildes. Ordena por total, luego por fecha de visto más reciente y luego por ID, y muestra como máximo 5.
-- Cada oferta lleva título, empresa, total y URL del catálogo y una frase de por qué encaja que redacta Claude. Debajo va un resumen: el código cuenta ofertas, empresas, modalidades y rango salarial de todas las coincidencias, y Claude redacta el texto. Sin coincidencias, el notebook lo avisa y no llama a Claude para redactar.
+- Cada oferta lleva título, empresa, total y URL del catálogo y una frase de por qué encaja que redacta el modelo. Debajo va un resumen: el código cuenta ofertas, empresas, modalidades y rango salarial de todas las coincidencias, y el modelo redacta el texto. Sin coincidencias, el notebook lo avisa y no llama al modelo para redactar.
 - La pregunta tiene un máximo de 500 caracteres.
 
-Configuración: pon `ANTHROPIC_API_KEY` y `ANTHROPIC_MODEL` en `.env`. El modelo no tiene valor por defecto: lo eliges tú, porque los identificadores de modelo se retiran. La API se llama con el SDK oficial `anthropic` en la URL oficial de Anthropic, con un tiempo máximo de espera de 30 segundos por intento y 1 reintento. Arranca con `uv run --env-file .env jupyter lab`, ejecuta las celdas en orden y no hace falta Chrome ni Qdrant. `find_offers` (en `job_helper.bootstrap`) valida la configuración y convierte todo fallo en `FindOffersError` con un mensaje seguro. El notebook se guarda sin salidas.
+Configuración: pon `AI_API_KEY` y `AI_CHAT_MODEL` en `.env` (ver [Variables, Ollama y Qdrant](#variables-ollama-y-qdrant), con el tiempo de espera y los reintentos). Arranca con `uv run --env-file .env jupyter lab` y ejecuta las celdas en orden; no hace falta Chrome, Qdrant ni Ollama. `find_offers` (en `job_helper.bootstrap`) valida la configuración y convierte todo fallo en `FindOffersError` con un mensaje seguro. El notebook se guarda sin salidas.
 
 ### Qué sale de tu ordenador en el chat
 
-El chat envía datos a Anthropic, fuera de tu ordenador y posiblemente fuera del Espacio Económico Europeo. Claude recibe solo esto:
+El chat envía datos a Groq, fuera de tu ordenador y del Espacio Económico Europeo. El modelo recibe solo esto:
 
 - Para interpretar: la pregunta y la fecha de hoy.
 - Para redactar: la pregunta y, por cada oferta mostrada, ID, título, empresa, modalidad, salario, total y subpuntuaciones, más los hechos del resumen.
 
-Nunca recibe descripciones, URL, `hiring_contact` ni el perfil. El juicio de cobertura de cada oferta tampoco va a Anthropic: se guarda en el catálogo local y lo puntúa el código. Claude no tiene herramientas ejecutables ni acceso a ficheros, y su salida solo se muestra: no se ejecuta ni se escribe en disco. Si Claude da una frase para un ID que no se mostró, se descarta.
+El chat nunca envía descripciones, URL, `hiring_contact` ni el perfil. El juicio de cobertura guardado tampoco forma parte del envío. El modelo no tiene herramientas ejecutables ni acceso a ficheros, y su salida solo se muestra: no se ejecuta ni se escribe en disco. Si da una frase para un ID que no se mostró, se descarta.
 
-La persona responsable declara que ha revisado las condiciones de Anthropic para su cuenta de API (rol, contrato de encargo, conservación, entrenamiento y base de la transferencia fuera del EEE). Es una verificación suya: este repositorio no la comprueba ni detalla su contenido.
+Las condiciones de Groq para este envío están pendientes de verificar (ver [Qué sale de tu ordenador](#qué-sale-de-tu-ordenador)).
 
 No incluyas datos personales de terceros en la pregunta, como nombres de personas reclutadoras. El uso previsto son tecnologías y periodos. El notebook lo avisa junto a la celda de la pregunta, y el código no analiza la pregunta en busca de datos personales.
 
-Cada respuesta que muestra el notebook lleva la marca «Texto generado por un modelo de IA (Claude)». Un fallo no la lleva, porque no muestra texto del modelo. Qué dice sobre el AI Act está en [docs/ai-act.md](docs/ai-act.md).
+Cada respuesta que muestra el notebook lleva la marca «Texto generado por un modelo de IA (Groq)». Un fallo no la lleva, porque no muestra texto del modelo. Qué dice sobre el AI Act está en [docs/ai-act.md](docs/ai-act.md).
 
 ## Cómo se trabaja
 
@@ -226,7 +243,7 @@ El proyecto usa [delivery-workflow](https://github.com/venturars/delivery-workfl
 ## Límites
 
 - Las pausas aleatorias evitan un ritmo de intervalos fijos, pero no se oculta la automatización ante LinkedIn.
-- El perfil, los criterios y los resultados se quedan en tu ordenador, fuera de git. Hacia la API de IA configurada salen el texto del perfil y el título y la descripción de las ofertas guardadas, para los embeddings, y el título y la descripción de las ofertas nuevas con el texto de «Dominado» y «En aprendizaje» (sin «Qué busco» ni el resto del perfil), para juzgar la cobertura de sus habilidades. Hacia Anthropic salen la pregunta del chat y los datos de las ofertas mostradas que lista [Qué sale de tu ordenador en el chat](#qué-sale-de-tu-ordenador-en-el-chat).
+- El perfil, los criterios y los resultados se guardan en tu ordenador, fuera de git. Una parte sale hacia Groq (ver [Qué sale de tu ordenador](#qué-sale-de-tu-ordenador) y [Qué sale de tu ordenador en el chat](#qué-sale-de-tu-ordenador-en-el-chat)). Los embeddings se calculan en local.
 - No hay comando ni interfaz para marcar ofertas como `rechazado` o `aplicado`, ni para borrar: se usan desde Python. La lista diaria y el chat de ofertas se lanzan desde sus notebooks. Las respuestas del chat las genera un modelo y pueden equivocarse: comprueba la oferta en su URL.
 
 La organización del código está en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

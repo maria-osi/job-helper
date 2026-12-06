@@ -1,9 +1,9 @@
-"""`find_offers` y su servicio con un catálogo SQLite temporal y un SDK falso."""
+"""`find_offers` y su servicio con un catálogo SQLite temporal y un Groq falso."""
 
 import importlib
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -19,19 +19,16 @@ from job_helper.domain.cataloged_offer import CatalogedOffer
 from job_helper.domain.errors import domain_error
 from job_helper.domain.modality import Modality
 from job_helper.domain.scoring import Subscores
-from job_helper.infrastructure.ai import anthropic_client
-from job_helper.infrastructure.ai.anthropic_client import TOOL_NAME
-from job_helper.infrastructure.ai.anthropic_settings import (
-    AnthropicConfigError,
-    AnthropicSettings,
-)
+from job_helper.infrastructure.ai.groq_client import GroqClient
+from job_helper.infrastructure.ai.settings import AiConfigError, AiSettings
+from job_helper.infrastructure.browser.pause import pause
 from job_helper.infrastructure.storage.sqlite_offer_catalog import SqliteOfferCatalog
 
 module = importlib.import_module("job_helper.bootstrap.find_offers")
-KEY = "sk-ant-clave-secreta-999"
+KEY = "gsk-clave-secreta-999"
 SENSITIVE = "valor-sensible-ficticio-123"
-ENV = {"ANTHROPIC_API_KEY": KEY, "ANTHROPIC_MODEL": "modelo-x"}
-SETTINGS = AnthropicSettings(api_key=KEY, model="modelo-x")
+ENV = {"AI_API_KEY": KEY, "AI_CHAT_MODEL": "modelo-x"}
+SETTINGS = AiSettings(api_key=KEY, chat_model="modelo-x")
 SUBSCORES = Subscores(
     stack_fit=80,
     seniority=70,
@@ -42,26 +39,29 @@ SUBSCORES = Subscores(
 )
 
 
-class FakeMessages:
+class FakeGroq:
+    """`post` falso: una respuesta del modelo por llamada."""
+
     def __init__(self, payloads: list[object]) -> None:
         self.payloads = payloads
-        self.calls: list[dict[str, Any]] = []
+        self.calls: list[tuple[str, dict[str, str], bytes]] = []
+        self.sleeps: list[object] = []
 
-    def create(self, **kwargs: Any) -> object:
-        self.calls.append(kwargs)
-        payload = self.payloads.pop(0)
-        block = SimpleNamespace(type="tool_use", name=TOOL_NAME, input=payload)
-        return SimpleNamespace(content=[block])
+    def __call__(self, url: str, headers: dict[str, str], body: bytes) -> bytes:
+        self.calls.append((url, headers, body))
+        content = json.dumps(self.payloads.pop(0))
+        return json.dumps({"choices": [{"message": {"content": content}}]}).encode()
 
 
-def use_sdk(monkeypatch: pytest.MonkeyPatch, payloads: list[object]) -> FakeMessages:
-    messages = FakeMessages(payloads)
+def use_groq(monkeypatch: pytest.MonkeyPatch, payloads: list[object]) -> FakeGroq:
+    groq = FakeGroq(payloads)
 
-    def factory(**_: Any) -> object:
-        return SimpleNamespace(messages=messages)
+    def client(settings: AiSettings, sleep: Any) -> GroqClient:
+        groq.sleeps.append(sleep)
+        return GroqClient(settings, sleep, post=groq)
 
-    monkeypatch.setattr(anthropic_client.anthropic, "Anthropic", factory)
-    return messages
+    monkeypatch.setattr(module, "GroqClient", client)
+    return groq
 
 
 def offer(
@@ -95,7 +95,7 @@ def test_this_month_with_n8n_end_to_end(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     fill_catalog(tmp_path)
-    messages = use_sdk(
+    groq = use_groq(
         monkeypatch,
         [
             {"period": "this_month", "terms": ["N8N"]},
@@ -114,14 +114,18 @@ def test_this_month_with_n8n_end_to_end(
     assert answer.offers[0].reason == "Pide N8N"
     assert answer.offers[1].reason is None
     assert answer.summary_text == "Ofertas remotas de automatización."
-    assert len(messages.calls) == 2
+    assert len(groq.calls) == 2
+    assert groq.sleeps == [pause]
+    sent = b"".join(body for _, _, body in groq.calls).decode()
+    for private in ("Flujos con", "example.com/jobs"):
+        assert private not in sent
 
 
 def test_no_matches_does_not_call_writer(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     fill_catalog(tmp_path)
-    messages = use_sdk(monkeypatch, [{"period": "this_month", "terms": ["Rust"]}])
+    groq = use_groq(monkeypatch, [{"period": "this_month", "terms": ["Rust"]}])
 
     answer = find_offers(
         environ=ENV, data_dir=tmp_path, question="ofertas de este mes con Rust"
@@ -129,28 +133,28 @@ def test_no_matches_does_not_call_writer(
 
     assert answer.offers == ()
     assert answer.summary_text is None
-    assert len(messages.calls) == 1
+    assert len(groq.calls) == 1
 
 
 def test_service_validates_settings_without_network(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    messages = use_sdk(monkeypatch, [])
-    with pytest.raises(AnthropicConfigError):
+    groq = use_groq(monkeypatch, [])
+    with pytest.raises(AiConfigError):
         build_find_offers_service(
-            data_dir=tmp_path, anthropic=AnthropicSettings(api_key=" ", model="m")
+            data_dir=tmp_path, ai=AiSettings(api_key=" ", chat_model="m")
         )
-    assert messages.calls == []
-    assert callable(build_find_offers_service(data_dir=tmp_path, anthropic=SETTINGS))
-    assert messages.calls == []
+    assert groq.calls == []
+    assert callable(build_find_offers_service(data_dir=tmp_path, ai=SETTINGS))
+    assert groq.calls == []
     assert not (tmp_path / "offer-catalog.sqlite").exists()
 
 
 @pytest.mark.parametrize(
     ("environ", "question", "expected"),
     [
-        ({"ANTHROPIC_MODEL": "m"}, "hola", "ANTHROPIC_API_KEY"),
-        ({"ANTHROPIC_API_KEY": KEY}, "hola", "ANTHROPIC_MODEL"),
+        ({"AI_CHAT_MODEL": "m"}, "hola", "AI_API_KEY"),
+        ({"AI_API_KEY": KEY}, "hola", "AI_CHAT_MODEL"),
         (ENV, "   ", "La pregunta está vacía."),
     ],
 )
@@ -161,7 +165,7 @@ def test_known_errors_show_fixed_message(
     question: str,
     expected: str,
 ) -> None:
-    use_sdk(monkeypatch, [])
+    use_groq(monkeypatch, [])
     with pytest.raises(FindOffersError) as info:
         find_offers(environ=environ, data_dir=tmp_path, question=question)
     assert expected in info.value.message
@@ -173,7 +177,7 @@ def test_known_errors_show_fixed_message(
 def test_invalid_model_output_is_find_offers_error(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    use_sdk(monkeypatch, [{"period": "nunca", "terms": []}])
+    use_groq(monkeypatch, [{"period": "nunca", "terms": []}])
     with pytest.raises(FindOffersError) as info:
         find_offers(environ=ENV, data_dir=tmp_path, question="algo")
     assert "La consulta del modelo no tiene un formato válido." in info.value.message
@@ -186,7 +190,7 @@ def test_invalid_model_output_is_find_offers_error(
         domain_error("query", "invalid"),
         OfferCatalogError("Catálogo no disponible."),
         OfferChatModelError("El modelo no respondió."),
-        AnthropicConfigError("ANTHROPIC_API_KEY"),
+        AiConfigError("AI_API_KEY"),
     ],
 )
 def test_find_offers_wraps_every_failure_as_find_offers_error(

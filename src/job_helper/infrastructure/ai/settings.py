@@ -1,4 +1,4 @@
-"""Ajustes de la API de IA configurada y de Qdrant para la memoria semántica.
+"""Ajustes de Groq y, para la memoria semántica, de Qdrant y Ollama.
 
 Los errores nombran la variable o el campo, nunca su valor: la clave es un
 secreto. Este módulo no lee el entorno por sí mismo ni abre red.
@@ -9,9 +9,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlparse
 
-DEFAULT_CHAT_MODEL = "gpt-4o-mini"
 DEFAULT_QDRANT_URL = "http://127.0.0.1:6334"
-EMBEDDING_MODEL = "text-embedding-3-small"
+DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434/v1"
+EMBEDDING_MODEL = "qwen3-embedding:0.6b"
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost"})
 
 
@@ -25,18 +25,17 @@ class AiConfigError(Exception):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AiSettings:
-    api_base_url: str
     api_key: str = field(repr=False)
-    chat_model: str = DEFAULT_CHAT_MODEL
+    chat_model: str
     qdrant_url: str = DEFAULT_QDRANT_URL
+    ollama_url: str = DEFAULT_OLLAMA_URL
 
 
 def load_ai_settings(env: Mapping[str, str]) -> AiSettings:
     """Construye los ajustes con el mapa que recibe, sin validarlos."""
     return AiSettings(
-        api_base_url=env.get("AI_BASE_URL", ""),
         api_key=env.get("AI_API_KEY", ""),
-        chat_model=env.get("AI_CHAT_MODEL") or DEFAULT_CHAT_MODEL,
+        chat_model=env.get("AI_CHAT_MODEL", ""),
     )
 
 
@@ -51,16 +50,26 @@ def _http_url(value: str) -> tuple[str, int | None] | None:
     return parsed.hostname, port
 
 
-def validate_ai_settings(settings: AiSettings, data_dir: Path) -> None:
-    """Lanza `AiConfigError` con el primer campo no válido."""
-    if _http_url(settings.api_base_url) is None:
-        raise AiConfigError("AI_BASE_URL")
+def _is_loopback_url(value: str) -> bool:
+    """URL HTTP con puerto explícito hacia este ordenador."""
+    url = _http_url(value)
+    return url is not None and url[1] is not None and url[0] in _LOOPBACK_HOSTS
+
+
+def validate_groq_settings(settings: AiSettings) -> None:
+    """Lanza `AiConfigError` con la primera variable de Groq vacía."""
     if not settings.api_key.strip():
         raise AiConfigError("AI_API_KEY")
     if not settings.chat_model.strip():
         raise AiConfigError("AI_CHAT_MODEL")
-    qdrant = _http_url(settings.qdrant_url)
-    if qdrant is None or qdrant[1] is None or qdrant[0] not in _LOOPBACK_HOSTS:
+
+
+def validate_ai_settings(settings: AiSettings, data_dir: Path) -> None:
+    """Lanza `AiConfigError` con el primer campo no válido."""
+    validate_groq_settings(settings)
+    if not _is_loopback_url(settings.qdrant_url):
         raise AiConfigError("qdrant_url")
+    if not _is_loopback_url(settings.ollama_url):
+        raise AiConfigError("ollama_url")
     if not str(data_dir).strip() or data_dir.is_file():
         raise AiConfigError("data_dir")

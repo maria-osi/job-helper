@@ -11,10 +11,12 @@ from job_helper.bootstrap import (
     build_purge_old_offers_service,
     first_login,
 )
+from job_helper.bootstrap import shortlist as shortlist_module
 from job_helper.bootstrap.project_root import ProjectRootError
 from job_helper.infrastructure.ai.settings import AiConfigError, AiSettings
+from job_helper.infrastructure.browser.pause import pause
 
-VALID = AiSettings(api_base_url="https://api.example.com", api_key="k")
+VALID = AiSettings(api_key="k", chat_model="modelo-x")
 
 
 class UntouchedPage:
@@ -40,7 +42,7 @@ def test_service_builds_without_network(tmp_path: Path) -> None:
 
 
 def test_invalid_settings_fail_before_browser(tmp_path: Path) -> None:
-    invalid = AiSettings(api_base_url="", api_key="k")
+    invalid = AiSettings(api_key="k", chat_model="")
 
     with pytest.raises(AiConfigError) as shortlist:
         build_daily_shortlist_service(
@@ -53,7 +55,29 @@ def test_invalid_settings_fail_before_browser(tmp_path: Path) -> None:
     with pytest.raises(AiConfigError):
         build_purge_old_offers_service(data_dir=tmp_path, ai=invalid)
 
-    assert shortlist.value.field == "AI_BASE_URL"
+    assert shortlist.value.field == "AI_CHAT_MODEL"
+
+
+def test_shortlist_injects_the_browser_pause_into_groq(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    created: list[tuple[Any, ...]] = []
+
+    def client(*args: Any) -> object:
+        created.append(args)
+        return object()
+
+    monkeypatch.setattr(shortlist_module, "GroqClient", client)
+
+    build_daily_shortlist_service(
+        page=UntouchedPage(),  # type: ignore[arg-type]
+        profile_path=tmp_path / "profile.md",
+        criteria_path=tmp_path / "criteria.yaml",
+        data_dir=tmp_path / "data",
+        ai=VALID,
+    )
+
+    assert created == [(VALID, pause)]
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]

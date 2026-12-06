@@ -1,1 +1,1 @@
-"""Puntuación de ofertas con un modelo local."""
+"""Adaptadores de IA: Groq, memoria semántica y estado de ofertas."""

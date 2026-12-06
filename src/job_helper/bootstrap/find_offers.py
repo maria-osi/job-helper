@@ -8,17 +8,18 @@ from job_helper.application.build_find_offers import FoundOffers, build_find_off
 from job_helper.application.offer_catalog import OfferCatalogError
 from job_helper.application.offer_chat_model_error import OfferChatModelError
 from job_helper.domain.errors import DomainError
-from job_helper.infrastructure.ai.anthropic_client import AnthropicClient
-from job_helper.infrastructure.ai.anthropic_settings import (
-    AnthropicConfigError,
-    AnthropicSettings,
-    load_anthropic_settings,
-    validate_anthropic_settings,
+from job_helper.infrastructure.ai.groq_answer_writer import GroqAnswerWriter
+from job_helper.infrastructure.ai.groq_client import GroqClient
+from job_helper.infrastructure.ai.groq_question_interpreter import (
+    GroqQuestionInterpreter,
 )
-from job_helper.infrastructure.ai.claude_answer_writer import ClaudeAnswerWriter
-from job_helper.infrastructure.ai.claude_question_interpreter import (
-    ClaudeQuestionInterpreter,
+from job_helper.infrastructure.ai.settings import (
+    AiConfigError,
+    AiSettings,
+    load_ai_settings,
+    validate_groq_settings,
 )
+from job_helper.infrastructure.browser.pause import pause
 from job_helper.infrastructure.storage.sqlite_offer_catalog import SqliteOfferCatalog
 
 GENERIC_MESSAGE = "No se pudo responder a la pregunta. Revisa tu configuración."
@@ -26,7 +27,7 @@ _KNOWN_ERRORS = (
     DomainError,
     OfferCatalogError,
     OfferChatModelError,
-    AnthropicConfigError,
+    AiConfigError,
 )
 
 
@@ -43,18 +44,19 @@ class FindOffersError(Exception):
 
 
 def build_find_offers_service(
-    *, data_dir: Path, anthropic: AnthropicSettings
+    *, data_dir: Path, ai: AiSettings
 ) -> Callable[[str], FoundOffers]:
     """Devuelve `execute` del chatbot de ofertas.
 
-    Valida `anthropic` al construir, sin abrir red. Solo lee el catálogo.
+    Valida las variables de Groq al construir, sin abrir red. Solo lee el
+    catálogo.
     """
-    validate_anthropic_settings(anthropic)
-    client = AnthropicClient(anthropic)
+    validate_groq_settings(ai)
+    client = GroqClient(ai, pause)
     return build_find_offers(
         catalog=SqliteOfferCatalog(data_dir),
-        interpreter=ClaudeQuestionInterpreter(client),
-        writer=ClaudeAnswerWriter(client),
+        interpreter=GroqQuestionInterpreter(client),
+        writer=GroqAnswerWriter(client),
         clock=_utc_now,
     )
 
@@ -67,10 +69,8 @@ def find_offers(
     Toda excepción sale como `FindOffersError` con un mensaje seguro.
     """
     try:
-        settings = load_anthropic_settings(environ)
-        return build_find_offers_service(data_dir=data_dir, anthropic=settings)(
-            question
-        )
+        ai = load_ai_settings(environ)
+        return build_find_offers_service(data_dir=data_dir, ai=ai)(question)
     except _KNOWN_ERRORS as error:
         raise FindOffersError(str(error)) from None
     except Exception:

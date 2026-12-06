@@ -40,3 +40,15 @@ def test_pyyaml_is_runtime_dependency() -> None:
     development = requirement_names(pyproject["dependency-groups"]["dev"])
     assert "pyyaml" in runtime
     assert "pyyaml" not in development
+
+
+def test_anthropic_is_out_of_dependencies_and_contracts() -> None:
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    assert "anthropic" not in requirement_names(pyproject["project"]["dependencies"])
+    assert "anthropic" not in str(pyproject["tool"]["importlinter"]).lower()
+    sources = [*(ROOT / "src").rglob("*.py"), *(ROOT / "notebooks").glob("*.ipynb")]
+    assert sources
+    for path in sources:
+        text = path.read_text(encoding="utf-8").lower()
+        assert "anthropic" not in text, path
+        assert "claude" not in text, path
