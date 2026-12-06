@@ -144,7 +144,7 @@ def test_env_example_has_names_without_secret_values() -> None:
         line.split("=", 1) for line in lines if line.strip() and line[0] != "#"
     )
 
-    for name in ("AI_BASE_URL", "AI_API_KEY", "AI_CHAT_MODEL"):
-        assert name in values
-    for name in ("GITHUB_TOKEN", "AI_API_KEY", "AI_BASE_URL"):
+    for name in ("GITHUB_TOKEN", "AI_API_KEY", "AI_CHAT_MODEL"):
         assert values[name] == ""
+    assert "AI_BASE_URL" not in values
+    assert not [name for name in values if name.startswith("ANTHROPIC")]

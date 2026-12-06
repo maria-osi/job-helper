@@ -16,7 +16,7 @@ from job_helper.infrastructure.browser.chrome_session import ChromeSessionError
 from job_helper.infrastructure.storage.criteria_file import CriteriaFileError
 from job_helper.infrastructure.storage.profile_file import ProfileFileError
 
-VALID_ENV = {"AI_BASE_URL": "https://api.example.com", "AI_API_KEY": "key-fake"}
+VALID_ENV = {"AI_API_KEY": "key-fake", "AI_CHAT_MODEL": "modelo-x"}
 SENSITIVE = "valor-sensible-ficticio-123"
 
 
@@ -57,9 +57,10 @@ def use_service(monkeypatch: pytest.MonkeyPatch, execute: Any) -> None:
 @pytest.mark.parametrize(
     ("environ", "field"),
     [
-        ({}, "AI_BASE_URL"),
-        ({"AI_BASE_URL": "https://api.example.com", "AI_API_KEY": ""}, "AI_API_KEY"),
-        ({"AI_BASE_URL": "no-es-url", "AI_API_KEY": "key-fake"}, "AI_BASE_URL"),
+        ({}, "AI_API_KEY"),
+        ({"AI_API_KEY": "", "AI_CHAT_MODEL": "modelo-x"}, "AI_API_KEY"),
+        ({"AI_API_KEY": "key-fake"}, "AI_CHAT_MODEL"),
+        ({"AI_API_KEY": "key-fake", "AI_CHAT_MODEL": "  "}, "AI_CHAT_MODEL"),
     ],
 )
 def test_invalid_config_fails_before_session(tmp_path: Path, environ, field) -> None:
@@ -84,7 +85,7 @@ def test_invalid_config_fails_before_session(tmp_path: Path, environ, field) -> 
 def test_uses_given_environ_not_os_environ(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    for name in ("AI_BASE_URL", "AI_API_KEY", "AI_CHAT_MODEL"):
+    for name in ("AI_API_KEY", "AI_CHAT_MODEL"):
         monkeypatch.delenv(name, raising=False)
     use_service(monkeypatch, lambda: ("ok",))
     assert call(tmp_path, VALID_ENV, FakeSession()) == ("ok",)

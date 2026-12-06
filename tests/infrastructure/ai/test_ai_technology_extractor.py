@@ -1,6 +1,8 @@
 """AiTechnologyExtractor con un envío falso: sin red y con datos ficticios."""
 
 import json
+import urllib.error
+from email.message import Message
 
 import pytest
 
@@ -11,11 +13,15 @@ from job_helper.infrastructure.ai.ai_technology_extractor import (
     MAX_TECHNOLOGIES,
     AiTechnologyExtractor,
 )
-from job_helper.infrastructure.ai.settings import AiSettings
+from job_helper.infrastructure.ai.groq_client import (
+    GROQ_API_URL,
+    MAX_RETRIES,
+    GroqClient,
+)
+from job_helper.infrastructure.ai.settings import AiSettings, load_ai_settings
 
 API_KEY = "clave-ficticia-123"
-BASE_URL = "https://api.ficticia.test/v1"
-SETTINGS = AiSettings(api_base_url=BASE_URL, api_key=API_KEY, chat_model="modelo-x")
+SETTINGS = AiSettings(api_key=API_KEY, chat_model="modelo-x")
 TITLE = "Titulo ficticio unico"
 DESCRIPTION = "Descripcion ficticia unica"
 STACK = "Stack ficticio unico"
@@ -39,8 +45,12 @@ class FakePost:
         return self.raw
 
 
+def extractor_with(post, settings: AiSettings = SETTINGS) -> AiTechnologyExtractor:
+    return AiTechnologyExtractor(GroqClient(settings, lambda _: None, post=post))
+
+
 def extract(post: FakePost) -> tuple[SkillCoverage, ...]:
-    return AiTechnologyExtractor(SETTINGS, post=post).extract(TITLE, DESCRIPTION, STACK)
+    return extractor_with(post).extract(TITLE, DESCRIPTION, STACK)
 
 
 def test_normalizes_list() -> None:
@@ -56,15 +66,27 @@ def test_normalizes_list() -> None:
     assert "" not in names
 
 
-def test_request_has_offer_text_only() -> None:
+def test_extraction_goes_to_groq_with_configured_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    intruder = "https://intruso.example.com/v1"
+    monkeypatch.setenv("AI_BASE_URL", intruder)
+    settings = load_ai_settings(
+        {
+            "AI_BASE_URL": intruder,
+            "AI_API_KEY": API_KEY,
+            "AI_CHAT_MODEL": "modelo-x",
+        }
+    )
     post = FakePost(json.dumps(judged("Python")))
 
-    extract(post)
+    extractor_with(post, settings).extract(TITLE, DESCRIPTION, STACK)
 
     url, headers, body = post.calls[0]
     payload = json.loads(body)
     sent = json.dumps(payload, ensure_ascii=False)
-    assert url == f"{BASE_URL}/chat/completions"
+    assert url == f"{GROQ_API_URL}/chat/completions"
+    assert "response_format" not in payload
     assert payload["model"] == "modelo-x"
     assert headers["Authorization"] == f"Bearer {API_KEY}"
     assert TITLE in sent
@@ -91,7 +113,7 @@ def test_invalid_response_raises(content: object) -> None:
 
     message = str(error.value)
     assert error.value.__cause__ is None
-    for secret in (API_KEY, BASE_URL, TITLE, DESCRIPTION):
+    for secret in (API_KEY, GROQ_API_URL, TITLE, DESCRIPTION):
         assert secret not in message
 
 
@@ -99,15 +121,30 @@ def test_transport_failure_raises_fixed_error() -> None:
     def failing(url: str, headers: dict[str, str], body: bytes) -> bytes:
         raise OSError(f"{API_KEY} {url}")
 
-    extractor = AiTechnologyExtractor(SETTINGS, post=failing)
+    extractor = extractor_with(failing)
 
     with pytest.raises(TechnologyExtractionError) as error:
         extractor.extract(TITLE, None, STACK)
 
     assert API_KEY not in str(error.value)
-    assert BASE_URL not in str(error.value)
+    assert GROQ_API_URL not in str(error.value)
     assert error.value.__cause__ is None
     assert error.value.__suppress_context__
+
+
+def test_exhausted_rate_limit_is_extraction_error() -> None:
+    calls: list[str] = []
+
+    def limited(url: str, headers: dict[str, str], body: bytes) -> bytes:
+        calls.append(url)
+        raise urllib.error.HTTPError(url, 429, API_KEY, Message(), None)
+
+    with pytest.raises(TechnologyExtractionError) as error:
+        extractor_with(limited).extract(TITLE, DESCRIPTION, STACK)
+
+    assert len(calls) == MAX_RETRIES + 1
+    assert API_KEY not in str(error.value)
+    assert error.value.__cause__ is None
 
 
 def test_malformed_envelope_raises() -> None:
@@ -158,7 +195,7 @@ def test_non_array_text_still_fails(content: str) -> None:
     assert message == "No se pudieron extraer las tecnologías de las ofertas."
     assert error.value.__cause__ is None
     assert error.value.__suppress_context__
-    for secret in (API_KEY, BASE_URL, TITLE, DESCRIPTION):
+    for secret in (API_KEY, GROQ_API_URL, TITLE, DESCRIPTION):
         assert secret not in message
 
 
@@ -179,7 +216,7 @@ def test_request_has_only_offer_and_stack_text() -> None:
     post = FakePost(json.dumps(judged("Python")))
     stack = extract_stack_text(PROFILE_WITH_SEARCH)
 
-    AiTechnologyExtractor(SETTINGS, post=post).extract(TITLE, DESCRIPTION, stack)
+    extractor_with(post).extract(TITLE, DESCRIPTION, stack)
 
     payload = json.loads(post.calls[0][2])
     sent = json.dumps(payload, ensure_ascii=False)

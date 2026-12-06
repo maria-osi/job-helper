@@ -170,7 +170,7 @@ def test_notebook_marks_model_answers_but_not_failures(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     notice = model_notice()
-    assert notice.strip()
+    assert "Groq" in notice
 
     run_copy(monkeypatch, tmp_path, found((cataloged("1", "Alto", 90),), "Resumen"))
     assert notice in capsys.readouterr().out
