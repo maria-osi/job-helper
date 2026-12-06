@@ -4,9 +4,10 @@ from typing import Protocol
 
 
 class BrowserPage(Protocol):
-    """Página de navegador de solo lectura: navegar, desplazar y leer.
+    """Página de navegador: navegar, desplazar, leer y buscar.
 
-    No escribe en la página: sin clics, sin teclado y sin formularios.
+    Solo escribe en el cuadro de búsqueda: sin clics sobre ofertas ni
+    formularios.
     """
 
     @property
@@ -28,6 +29,14 @@ class BrowserPage(Protocol):
 
     def scroll(self, pixels: int) -> None:
         """Desplaza la página `pixels` hacia abajo."""
+        ...
+
+    def type_character(self, character: str) -> None:
+        """Escribe `character` en el cuadro de búsqueda."""
+        ...
+
+    def submit_search(self) -> None:
+        """Envía la búsqueda y espera a que carguen los resultados."""
         ...
 
 

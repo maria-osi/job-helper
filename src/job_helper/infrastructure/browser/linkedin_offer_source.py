@@ -1,9 +1,10 @@
-"""Fuente de ofertas de LinkedIn sobre una página de navegador de solo lectura.
+"""Fuente de ofertas de LinkedIn sobre una página de navegador.
 
 Recorre las búsquedas de los criterios, lee las tarjetas y abre el detalle de
-las que pasan el primer filtro. No escribe en la página, no hace clic, no
-inicia sesión y no visita perfiles. `hiring_contact` solo vive en memoria: el
-adaptador no guarda nada ni añade texto de la página a ningún error.
+las que pasan el primer filtro. Solo escribe las palabras de la búsqueda en el
+cuadro de búsqueda; no hace clic, no inicia sesión y no visita perfiles.
+`hiring_contact` solo vive en memoria: el adaptador no guarda nada ni añade
+texto de la página a ningún error.
 """
 
 from collections.abc import Callable
@@ -13,12 +14,12 @@ from job_helper.application.browser_session import BrowserPage
 from job_helper.application.offer_source import CollectionResult
 from job_helper.application.run_brake import RunBrake
 from job_helper.domain.criteria import Criteria
-from job_helper.domain.exclusion import exclude_offer
+from job_helper.domain.exclusion import exclude_card, exclude_offer
 from job_helper.domain.human_pacer import HumanPacer
 from job_helper.domain.job_cards import extract_cards
 from job_helper.domain.job_offer import JobOffer
 from job_helper.domain.offer_detail import extract_offer_detail
-from job_helper.domain.search_urls import build_search_urls
+from job_helper.domain.search_urls import SearchTarget, build_search_targets
 from job_helper.domain.volume_budget import cap_limits, volume_budget
 from job_helper.infrastructure.browser.pause import pause
 
@@ -59,18 +60,18 @@ class LinkedInOfferSource:
         budget = volume_budget(cap_limits(criteria.limits))
         processed = set(seen_ids)
         offers: list[JobOffer] = []
-        for url in build_search_urls(criteria):
+        for target in build_search_targets(criteria):
             if budget.search_limit_reached or budget.offer_limit_reached:
                 break
             budget = budget.record_search()
-            cards = self._open_search(url)
+            cards = self._open_search(target)
             for card in cards:
                 if budget.offer_limit_reached:
                     break
                 if card.linkedin_id in processed:
                     continue
                 processed.add(card.linkedin_id)
-                if exclude_offer(card, criteria).discarded:
+                if exclude_card(card, criteria).discarded:
                     continue
                 offer = self._open_detail(card)
                 budget = budget.record_offer_opened()
@@ -78,11 +79,21 @@ class LinkedInOfferSource:
                     offers.append(offer)
         return CollectionResult(offers=tuple(offers), budget=budget)
 
-    def _open_search(self, url: str) -> tuple[JobOffer, ...]:
-        self._page.goto(url)
+    def _open_search(self, target: SearchTarget) -> tuple[JobOffer, ...]:
+        self._page.goto(target.url)
         self._brake.observe(self._page.url, self._page.title())
+        if target.keywords:
+            self._type_keywords(target.keywords)
+            self._page.submit_search()
+            self._brake.observe(self._page.url, self._page.title())
         self._scroll_page()
         return extract_cards(self._page.content())
+
+    def _type_keywords(self, keywords: str) -> None:
+        for index, character in enumerate(keywords):
+            if index:
+                self._wait(self._pacer.keystroke_gap())
+            self._page.type_character(character)
 
     def _scroll_page(self) -> None:
         self._wait(self._pacer.initial_wait())

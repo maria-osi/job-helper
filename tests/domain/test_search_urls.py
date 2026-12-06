@@ -6,7 +6,12 @@ from urllib.parse import parse_qs, urlsplit
 
 from job_helper.domain.criteria import Criteria, Search
 from job_helper.domain.modality import Modality
-from job_helper.domain.search_urls import BASE_URL, build_search_urls
+from job_helper.domain.search_urls import (
+    BASE_URL,
+    SearchTarget,
+    build_search_targets,
+    build_search_urls,
+)
 
 CriteriaFactory = Callable[..., Criteria]
 
@@ -126,3 +131,72 @@ def test_posted_within_only_prefix_or_blank_is_omitted(
 
     for url in urls:
         assert "f_TPR" not in _query(url)
+
+
+def test_search_targets_split_url_and_keywords(criteria: CriteriaFactory) -> None:
+    search = _search(
+        roles=("Python Developer", "Data Engineer"),
+        locations=("Madrid",),
+        modalities=(Modality.REMOTE, Modality.HYBRID),
+        posted_within="r86400",
+    )
+
+    (target,) = build_search_targets(criteria(searches=(search,)))
+
+    assert target.keywords == "Python Developer OR Data Engineer"
+    assert _query(target.url) == {
+        "location": ["Madrid"],
+        "f_TPR": ["r86400"],
+        "f_WT": ["2,3"],
+    }
+    assert "keywords" not in target.url
+    assert target.url.startswith(f"{BASE_URL}?")
+
+
+def test_search_targets_omit_empty_parameters(criteria: CriteriaFactory) -> None:
+    empty = _search(roles=(), locations=(), modalities=(), posted_within="")
+
+    assert build_search_targets(criteria(searches=(empty,))) == (
+        SearchTarget(url=BASE_URL, keywords=""),
+    )
+
+
+def test_search_targets_keep_order_without_duplicates(
+    criteria: CriteriaFactory,
+) -> None:
+    first = _search(roles=("alpha",))
+    second = _search(roles=("beta",))
+
+    targets = build_search_targets(
+        criteria(searches=(first, second, _search(roles=("alpha",))))
+    )
+
+    assert [target.keywords for target in targets] == ["alpha", "beta"]
+    assert build_search_targets(criteria(searches=())) == ()
+
+
+def test_search_targets_share_url_when_only_keywords_differ(
+    criteria: CriteriaFactory,
+) -> None:
+    targets = build_search_targets(
+        criteria(searches=(_search(roles=("alpha",)), _search(roles=("beta",))))
+    )
+
+    assert len(targets) == 2
+    assert targets[0].url == targets[1].url
+
+
+def test_build_search_urls_still_carries_keywords(criteria: CriteriaFactory) -> None:
+    (url,) = build_search_urls(criteria(searches=(_search(roles=("alpha",)),)))
+
+    assert _query(url)["keywords"] == ["alpha"]
+
+
+def test_search_target_is_frozen() -> None:
+    target = SearchTarget(url=BASE_URL, keywords="x")
+
+    try:
+        target.url = "y"  # type: ignore[misc]
+    except AttributeError:
+        return
+    raise AssertionError("SearchTarget debe ser inmutable")

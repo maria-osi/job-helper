@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from job_helper.domain.human_pacer import HumanPacer
+from job_helper.domain.human_pacer import KEYSTROKE_GAP_RANGE, HumanPacer
 
 MODULE = (
     Path(__file__).resolve().parents[2]
@@ -51,6 +51,19 @@ def test_step_gap_short_branch(roll: float) -> None:
 
 def test_step_gap_long_branch() -> None:
     assert 10.0 <= pacer_with(FixedRng(roll=0.0)).step_gap() <= 30.0
+
+
+def test_keystroke_gap_stays_in_range_and_is_deterministic() -> None:
+    low, high = KEYSTROKE_GAP_RANGE
+    first = HumanPacer(random.Random(7))
+    second = HumanPacer(random.Random(7))
+
+    values = [first.keystroke_gap() for _ in range(200)]
+    repeated = [second.keystroke_gap() for _ in range(200)]
+
+    assert all(low <= value <= high for value in values)
+    assert len(set(values)) >= 2
+    assert values == repeated
 
 
 def test_reading_time_grows_with_length() -> None:

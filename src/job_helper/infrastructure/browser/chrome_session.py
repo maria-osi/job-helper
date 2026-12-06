@@ -1,9 +1,10 @@
 """Sesión de Chrome con un perfil dedicado, sin automatización visible.
 
 Lanza Chrome como proceso normal y conecta con el protocolo de depuración.
-Solo lee: no ejecuta ninguna acción de escritura en LinkedIn. Los fallos salen
-como `ChromeSessionError`, cuyo mensaje no lleva la ruta del perfil, la cookie
-ni detalles internos.
+En LinkedIn solo escribe las palabras de la búsqueda en el cuadro de búsqueda y
+la envía; el resto es lectura. Los fallos salen como `ChromeSessionError`, cuyo
+mensaje no lleva la ruta del perfil, la cookie, las palabras buscadas ni
+detalles internos.
 """
 
 import errno
@@ -32,6 +33,7 @@ _MESSAGES = {
         "No hay sesión de LinkedIn en el perfil dedicado: "
         "usa el modo «primer login» (job-helper-first-login)."
     ),
+    "search_failed": "No se pudo escribir o enviar la búsqueda en LinkedIn.",
 }
 
 
@@ -39,8 +41,10 @@ class ChromeSessionError(Exception):
     """Error técnico de la sesión de Chrome.
 
     `reason` es uno de `chrome_not_found`, `process_exited`,
-    `port_unavailable`, `cdp_failed`, `event_loop`, `webdriver_detected`
-    y `session_missing`. La causa original va en `__cause__`.
+    `port_unavailable`, `cdp_failed`, `event_loop`, `webdriver_detected`,
+    `session_missing` y `search_failed`. La causa original, si la hay, va en
+    `__cause__`; `search_failed` no la conserva porque puede llevar HTML de la
+    página y las palabras buscadas.
     """
 
     def __init__(self, reason: str) -> None:

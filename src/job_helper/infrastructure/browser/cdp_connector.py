@@ -4,13 +4,16 @@ Es el único módulo del proyecto que importa Playwright.
 """
 
 import asyncio
+import re
 import socket
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from typing import Any
 
 from playwright.sync_api import (
     Browser,
     BrowserContext,
+    Locator,
     Page,
     Playwright,
     sync_playwright,
@@ -20,10 +23,27 @@ from job_helper.infrastructure.browser.chrome_launcher import LOOPBACK
 from job_helper.infrastructure.browser.chrome_session import ChromeSessionError
 
 PROBE_TIMEOUT = 1.0
+SEARCH_BOX_NAME = re.compile(
+    r"(title|cargo|puesto|t[íi]tulo).*(company|companies|empresa)", re.IGNORECASE
+)
+"""Nombre accesible del cuadro de búsqueda de empleos, en inglés y español."""
+
+
+@contextmanager
+def _hide_search_failure() -> Iterator[None]:
+    """Convierte cualquier fallo de la búsqueda en `search_failed`, sin causa.
+
+    El error de Playwright puede copiar el HTML del campo y la URL con las
+    palabras buscadas, así que no se encadena.
+    """
+    try:
+        yield
+    except Exception:
+        raise ChromeSessionError("search_failed") from None
 
 
 class _PlaywrightPage:
-    """Adaptador de `Page` de Playwright al puerto `BrowserPage` (solo lectura)."""
+    """Adaptador de `Page` de Playwright al puerto `BrowserPage`."""
 
     def __init__(self, page: Page) -> None:
         self._page = page
@@ -43,6 +63,20 @@ class _PlaywrightPage:
 
     def scroll(self, pixels: int) -> None:
         self._page.mouse.wheel(0, pixels)
+
+    def type_character(self, character: str) -> None:
+        with _hide_search_failure():
+            self._search_box().focus()
+            self._page.keyboard.type(character)
+
+    def submit_search(self) -> None:
+        with _hide_search_failure():
+            with self._page.expect_navigation(wait_until="load"):
+                self._search_box().press("Enter")
+
+    def _search_box(self) -> Locator:
+        # `first` evita el error de modo estricto, que copia el HTML de la página.
+        return self._page.get_by_role("combobox", name=SEARCH_BOX_NAME).first
 
 
 class _PlaywrightConnection:
