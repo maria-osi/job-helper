@@ -53,7 +53,7 @@ def select_offers(
     """
     start = period_start(query.period, now)
     found = [offer for offer in offers if _matches(offer, query, start, now)]
-    found.sort(key=lambda o: o.linkedin_id)
+    found.sort(key=lambda o: o.external_id)
     found.sort(key=lambda o: o.saved_at, reverse=True)
     found.sort(key=lambda o: o.total, reverse=True)
     return tuple(found)

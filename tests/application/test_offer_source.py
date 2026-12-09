@@ -20,7 +20,7 @@ BUDGET = VolumeBudget(
     max_profiles_visited=3,
 )
 OFFER = JobOffer(
-    linkedin_id="1",
+    external_id="1",
     title="Python Developer",
     company="Acme",
     modality=Modality.REMOTE,

@@ -1,0 +1,366 @@
+"""RNF-03: los errores técnicos nuevos no encadenan la causa ni filtran datos.
+
+Cada test provoca el fallo real con `tmp_path` y dobles, sin red ni `launchctl`.
+"""
+
+import json
+import os
+import stat
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import pytest
+from openpyxl import Workbook
+
+from job_helper.application.shortlist_publisher import (
+    PUBLISH_ERROR_MESSAGES,
+    ShortlistEntry,
+    ShortlistPublishError,
+)
+from job_helper.bootstrap.publish_offers import (
+    NOTION_DATA_SOURCE_VAR,
+    NOTION_TIMEOUT_VAR,
+    NOTION_TOKEN_VAR,
+    OFFERS_PATH_VAR,
+    PublishConfigError,
+    load_publish_settings,
+)
+from job_helper.domain.modality import Modality
+from job_helper.domain.scoring import Subscores
+from job_helper.infrastructure.notion.notion_api_publisher import (
+    HttpResponse,
+    NotionApiPublisher,
+)
+from job_helper.infrastructure.scheduling.launchd_plist import (
+    LaunchdPlistError,
+    build_launchd_plist,
+    write_launchd_plist,
+)
+from job_helper.infrastructure.sources.excel_offer_source import (
+    REQUIRED_HEADERS,
+    ExcelOfferSource,
+)
+from job_helper.infrastructure.sources.offers_file_error import OffersFileError
+
+PATH_MARK = "RUTA-MARCADOR-555"
+FILE_MARK = "LIBRO-MARCADOR-666"
+CONTENT_MARK = "CONTENIDO-MARCADOR-999"
+TOKEN = "secret_TOKEN-MARCADOR-777"
+BODY_MARK = "CUERPO-RESPUESTA-MARCADOR-888"
+DATA_SOURCE = "ds-MARCADOR-444"
+ENV_VALUE_MARK = "VALOR-ENTORNO-MARCADOR-333"
+
+
+def assert_no_cause(error: BaseException, forbidden: tuple[str, ...]) -> None:
+    """Sin causa, sin contexto visible y sin marcadores en `str`, `repr` ni `args`."""
+    assert error.__cause__ is None
+    # Un `raise` fuera de un `except` no tiene contexto: basta con que no se vea.
+    assert error.__suppress_context__ is True or error.__context__ is None
+    texts = [str(error), repr(error), *(str(arg) for arg in error.args)]
+    for mark in forbidden:
+        for text in texts:
+            assert mark not in text
+
+
+def assert_message_is_fixed(first: BaseException, second: BaseException) -> None:
+    assert type(first) is type(second)
+    assert str(first) == str(second)
+    assert first.args == second.args
+
+
+def book_in(directory: Path, name: str = f"{FILE_MARK}.xlsx") -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory / name
+
+
+def collect_error(path: Path) -> OffersFileError:
+    with pytest.raises(OffersFileError) as caught:
+        ExcelOfferSource(path).collect(None, set())  # type: ignore[arg-type]
+    return caught.value
+
+
+@pytest.mark.parametrize("reason", ["file_not_found", "file_unreadable"])
+def test_offers_file_error_has_no_cause(tmp_path: Path, reason: str) -> None:
+    directory = tmp_path / PATH_MARK
+    path = book_in(directory)
+    if reason == "file_unreadable":
+        path.write_text(CONTENT_MARK, encoding="utf-8")
+
+    error = collect_error(path)
+
+    assert error.reason == reason
+    assert_no_cause(error, (str(tmp_path), PATH_MARK, FILE_MARK, CONTENT_MARK))
+    assert error.__context__ is None or error.__suppress_context__ is True
+    assert_message_is_fixed(error, collect_error(path))
+
+
+def test_offers_file_error_has_no_cause_for_unreadable_directory(
+    tmp_path: Path,
+) -> None:
+    directory = tmp_path / PATH_MARK
+    directory.mkdir()
+    error = collect_error(directory / f"{FILE_MARK}.xlsx")
+    assert error.reason == "file_not_found"
+    assert_no_cause(error, (str(tmp_path), PATH_MARK, FILE_MARK))
+
+
+def test_offers_file_error_has_no_cause_for_lock_file(tmp_path: Path) -> None:
+    path = book_in(tmp_path / PATH_MARK, f"~${FILE_MARK}.xlsx")
+
+    error = collect_error(path)
+
+    assert error.reason == "lock_file"
+    assert_no_cause(error, (str(tmp_path), PATH_MARK, FILE_MARK))
+
+
+def test_offers_file_error_has_no_cause_for_missing_sheet(tmp_path: Path) -> None:
+    path = book_in(tmp_path / PATH_MARK)
+    book = Workbook()
+    book.active.title = "Ofertas"
+    for column, header in enumerate(REQUIRED_HEADERS["Ofertas"], start=1):
+        book.active.cell(row=1, column=column, value=header)
+    book.active.cell(row=2, column=1, value=CONTENT_MARK)
+    book.save(path)
+
+    error = collect_error(path)
+
+    assert error.reason == "sheet_missing"
+    assert_no_cause(error, (str(tmp_path), PATH_MARK, FILE_MARK, CONTENT_MARK))
+
+
+def test_offers_file_error_has_no_cause_for_missing_header(tmp_path: Path) -> None:
+    path = book_in(tmp_path / PATH_MARK)
+    book = Workbook()
+    book.active.title = "Ofertas"
+    book.active.cell(row=1, column=1, value=CONTENT_MARK)
+    book.create_sheet("Descripciones").cell(row=1, column=1, value=CONTENT_MARK)
+    book.save(path)
+
+    error = collect_error(path)
+
+    assert error.reason == "header_missing"
+    assert_no_cause(error, (str(tmp_path), PATH_MARK, FILE_MARK, CONTENT_MARK))
+
+
+def make_entry() -> ShortlistEntry:
+    return ShortlistEntry(
+        day=date(2026, 12, 9),
+        title=f"TITULO-{BODY_MARK}",
+        company="Acme Ficticia",
+        location="Madrid",
+        modality=Modality.HYBRID,
+        url="https://www.linkedin.com/jobs/view/4000000001",
+        source="linkedin",
+        external_id="4000000001",
+        total=80,
+        position=1,
+        subscores=Subscores(
+            stack_fit=1,
+            seniority=2,
+            modality_and_location=3,
+            salary=4,
+            company_trust=5,
+            company_size=6,
+        ),
+        signals=(),
+        note=None,
+    )
+
+
+def failing_transport(outcome: BaseException | HttpResponse) -> Any:
+    def transport(
+        method: str,
+        url: str,
+        headers: dict[str, str],
+        body: bytes | None,
+        timeout: float,
+    ) -> HttpResponse:
+        if isinstance(outcome, BaseException):
+            raise outcome
+        return outcome
+
+    return transport
+
+
+NOTION_FAILURES = [
+    ("timeout", TimeoutError(f"{BODY_MARK} {TOKEN} /tmp/{PATH_MARK}")),
+    ("network_error", OSError(f"{BODY_MARK} {TOKEN} /tmp/{PATH_MARK}")),
+    ("invalid_response", HttpResponse(200, None, f"no-json {BODY_MARK}".encode())),
+    (
+        "unauthorized",
+        HttpResponse(401, None, json.dumps({"message": BODY_MARK}).encode()),
+    ),
+]
+
+
+@pytest.mark.parametrize(("reason", "outcome"), NOTION_FAILURES)
+def test_shortlist_publish_error_has_no_cause(
+    reason: str, outcome: BaseException | HttpResponse
+) -> None:
+    publisher = NotionApiPublisher(
+        DATA_SOURCE,
+        TOKEN,
+        transport=failing_transport(outcome),
+        sleep=lambda _seconds: None,
+    )
+
+    with pytest.raises(ShortlistPublishError) as caught:
+        publisher.publish((make_entry(),))
+    error = caught.value
+
+    assert error.reason == reason
+    assert str(error) == PUBLISH_ERROR_MESSAGES[reason]
+    assert error.args == (PUBLISH_ERROR_MESSAGES[reason],)
+    forbidden = (TOKEN, BODY_MARK, PATH_MARK, DATA_SOURCE, "linkedin.com")
+    assert_no_cause(error, forbidden)
+    assert error.__context__ is None or error.__suppress_context__ is True
+    assert error.__cause__ is None
+
+
+def launchd_args(tmp_path: Path, **changes: Any) -> dict[str, Any]:
+    values: dict[str, Any] = {
+        "label": "com.job-helper.publish-offers",
+        "uv_path": tmp_path / "uv",
+        "project_root": tmp_path,
+        "hour": 10,
+        "minute": 30,
+    }
+    values.update(changes)
+    return values
+
+
+@contextmanager
+def read_only_directory(directory: Path) -> Iterator[Path]:
+    directory.mkdir(parents=True, exist_ok=True)
+    original = stat.S_IMODE(directory.stat().st_mode)
+    directory.chmod(stat.S_IRUSR | stat.S_IXUSR)
+    try:
+        yield directory
+    finally:
+        directory.chmod(original)
+
+
+def test_launchd_plist_error_has_no_cause_when_write_fails_in_directory(
+    tmp_path: Path,
+) -> None:
+    if os.geteuid() == 0:
+        pytest.skip("root ignora los permisos del directorio")
+    with read_only_directory(tmp_path / PATH_MARK) as locked:
+        plist_path = locked / f"{FILE_MARK}.plist"
+        with pytest.raises(LaunchdPlistError) as caught:
+            write_launchd_plist(
+                plist_path, CONTENT_MARK, log_dir=tmp_path / "logs-" / "x"
+            )
+    error = caught.value
+
+    assert str(error) == "No se pudo escribir el plist."
+    assert error.args == ("No se pudo escribir el plist.",)
+    assert_no_cause(error, (str(tmp_path), PATH_MARK, FILE_MARK, CONTENT_MARK))
+    assert not (tmp_path / PATH_MARK / f"{FILE_MARK}.plist").exists()
+
+
+def test_launchd_plist_error_has_no_cause_when_parent_is_a_file(
+    tmp_path: Path,
+) -> None:
+    blocker = tmp_path / f"{PATH_MARK}.file"
+    blocker.write_text(CONTENT_MARK, encoding="utf-8")
+    with pytest.raises(LaunchdPlistError) as caught:
+        write_launchd_plist(
+            blocker / f"{FILE_MARK}.plist", CONTENT_MARK, log_dir=tmp_path / "logs"
+        )
+    error = caught.value
+
+    assert str(error) == "No se pudo escribir el plist."
+    assert_no_cause(error, (str(tmp_path), PATH_MARK, FILE_MARK, CONTENT_MARK))
+    assert blocker.read_text(encoding="utf-8") == CONTENT_MARK
+
+
+def test_launchd_plist_error_has_no_cause_when_plist_exists(tmp_path: Path) -> None:
+    plist_path = tmp_path / f"{FILE_MARK}.plist"
+    plist_path.write_text("previo", encoding="utf-8")
+    with pytest.raises(LaunchdPlistError) as caught:
+        write_launchd_plist(plist_path, CONTENT_MARK, log_dir=tmp_path / "logs")
+
+    assert_no_cause(caught.value, (str(tmp_path), FILE_MARK, CONTENT_MARK))
+    assert plist_path.read_text(encoding="utf-8") == "previo"
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"label": f"a/{PATH_MARK}"},
+        {"label": f"con espacio {PATH_MARK}"},
+        {"label": ""},
+        {"uv_path": Path(f"relativa/{PATH_MARK}")},
+        {"hour": 24},
+        {"hour": f"10-{ENV_VALUE_MARK}"},
+        {"hour": True},
+        {"minute": 60},
+        {"minute": None},
+    ],
+)
+def test_launchd_plist_error_has_no_cause_on_invalid_input(
+    tmp_path: Path, changes: dict[str, Any]
+) -> None:
+    with pytest.raises(LaunchdPlistError) as caught:
+        build_launchd_plist(**launchd_args(tmp_path, **changes))
+
+    assert_no_cause(
+        caught.value, (PATH_MARK, ENV_VALUE_MARK, str(tmp_path), "relativa")
+    )
+
+
+def base_env(tmp_path: Path) -> dict[str, str]:
+    return {
+        OFFERS_PATH_VAR: str(tmp_path / f"{FILE_MARK}.xlsx"),
+        NOTION_TOKEN_VAR: TOKEN,
+        NOTION_DATA_SOURCE_VAR: DATA_SOURCE,
+    }
+
+
+def test_publish_config_error_has_no_cause_for_non_numeric_timeout(
+    tmp_path: Path,
+) -> None:
+    env = {**base_env(tmp_path), NOTION_TIMEOUT_VAR: f"abc-{ENV_VALUE_MARK}"}
+    with pytest.raises(PublishConfigError) as caught:
+        load_publish_settings(env)
+    error = caught.value
+
+    assert error.variable == NOTION_TIMEOUT_VAR
+    assert_no_cause(
+        error, (ENV_VALUE_MARK, "abc-", TOKEN, DATA_SOURCE, str(tmp_path), FILE_MARK)
+    )
+    assert NOTION_TIMEOUT_VAR in str(error)
+
+
+@pytest.mark.parametrize("value", ["abc", "0", "-3", "nan", "inf"])
+def test_publish_config_error_has_no_cause_for_invalid_timeout_values(
+    tmp_path: Path, value: str
+) -> None:
+    env = {**base_env(tmp_path), NOTION_TIMEOUT_VAR: value}
+    with pytest.raises(PublishConfigError) as caught:
+        load_publish_settings(env)
+
+    assert caught.value.variable == NOTION_TIMEOUT_VAR
+    assert_no_cause(caught.value, (TOKEN, DATA_SOURCE, str(tmp_path), FILE_MARK))
+    assert str(caught.value) == f"Configuración no válida: {NOTION_TIMEOUT_VAR}."
+
+
+@pytest.mark.parametrize(
+    "missing", [OFFERS_PATH_VAR, NOTION_TOKEN_VAR, NOTION_DATA_SOURCE_VAR]
+)
+def test_publish_config_error_has_no_cause_for_missing_variable(
+    tmp_path: Path, missing: str
+) -> None:
+    env = base_env(tmp_path)
+    del env[missing]
+    with pytest.raises(PublishConfigError) as caught:
+        load_publish_settings(env)
+    error = caught.value
+
+    assert error.variable == missing
+    assert_no_cause(error, (TOKEN, DATA_SOURCE, str(tmp_path), FILE_MARK))
+    assert str(error) == f"Configuración no válida: {missing}."

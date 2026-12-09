@@ -20,7 +20,7 @@ def _utc_now() -> datetime:
 
 
 class SqliteOfferStateStore(OfferStateStore):
-    """Guarda `{estado, fecha}` por `linkedin_id` en `data/offer-state.sqlite`.
+    """Guarda `{estado, fecha}` por `external_id` en `data/offer-state.sqlite`.
 
     Abre el fichero en el primer uso. La última escritura gana, sin historial.
     """
@@ -62,15 +62,15 @@ class SqliteOfferStateStore(OfferStateStore):
                 return frozenset(ids)
             offset += _PAGE_SIZE
 
-    def mark_state(self, linkedin_id: str, state: OfferState) -> None:
+    def mark_state(self, external_id: str, state: OfferState) -> None:
         checked = OfferState(state)
         marked_at = self._clock().astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         self._open().put(
-            NAMESPACE, linkedin_id, {"state": checked.value, "marked_at": marked_at}
+            NAMESPACE, external_id, {"state": checked.value, "marked_at": marked_at}
         )
 
-    def mark_rejected(self, linkedin_id: str) -> None:
-        self.mark_state(linkedin_id, OfferState.RECHAZADO)
+    def mark_rejected(self, external_id: str) -> None:
+        self.mark_state(external_id, OfferState.RECHAZADO)
 
-    def mark_applied(self, linkedin_id: str) -> None:
-        self.mark_state(linkedin_id, OfferState.APLICADO)
+    def mark_applied(self, external_id: str) -> None:
+        self.mark_state(external_id, OfferState.APLICADO)

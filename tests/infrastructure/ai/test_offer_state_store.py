@@ -16,8 +16,8 @@ def clock() -> datetime:
     return datetime(2030, 1, 1, tzinfo=UTC)
 
 
-def stored_state(store: SqliteOfferStateStore, linkedin_id: str) -> str:
-    item = store._open().get(NAMESPACE, linkedin_id)
+def stored_state(store: SqliteOfferStateStore, external_id: str) -> str:
+    item = store._open().get(NAMESPACE, external_id)
     assert item is not None
     return item.value["state"]
 

@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from .criteria import Criteria
-from .job_offer import JobOffer
+from .job_offer import JobOffer, ListingStatus, TrustSignal
 from .languages import mentions_unaccepted_language
 from .modality import Modality
 from .text_match import contains_term
@@ -40,6 +40,18 @@ def exclude_card(card: JobOffer, criteria: Criteria) -> ExclusionDecision:
         return _discard("title_words")
     if _matches_any(card.company, exclusions.companies):
         return _discard("companies")
+    return _KEPT
+
+
+def exclude_unreliable(offer: JobOffer) -> ExclusionDecision:
+    """Descarta la oferta cerrada o publicada por una consultora o agencia.
+
+    Se aplica antes de `exclude_offer`. Una oferta «por verificar» pasa.
+    """
+    if offer.listing_status is ListingStatus.CLOSED:
+        return _discard("closed")
+    if TrustSignal.RECRUITMENT_AGENCY_OR_CONSULTANCY in offer.company_trust_signals:
+        return _discard("agency")
     return _KEPT
 
 

@@ -31,7 +31,7 @@ class FoundOffers:
 
 def _for_writer(offer: CatalogedOffer) -> OfferForWriter:
     return OfferForWriter(
-        linkedin_id=offer.linkedin_id,
+        external_id=offer.external_id,
         title=offer.title,
         company=offer.company,
         modality=offer.modality,
@@ -63,7 +63,7 @@ def build_find_offers(
         return FoundOffers(
             query=query,
             offers=tuple(
-                FoundOffer(offer=o, reason=draft.reasons.get(o.linkedin_id))
+                FoundOffer(offer=o, reason=draft.reasons.get(o.external_id))
                 for o in shown
             ),
             summary=summary,

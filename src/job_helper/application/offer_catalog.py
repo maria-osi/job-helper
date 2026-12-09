@@ -12,7 +12,7 @@ class OfferCatalogError(Exception):
 
 class OfferCatalog(Protocol):
     def save(self, offer: CatalogedOffer) -> None:
-        """Guarda la oferta y reemplaza la anterior con el mismo `linkedin_id`."""
+        """Guarda la oferta y reemplaza la anterior con el mismo `external_id`."""
         ...
 
     def list_offers(self) -> tuple[CatalogedOffer, ...]: ...

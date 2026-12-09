@@ -7,7 +7,7 @@ from .modality import Modality, find_modality
 from .visible_text import VisibleElement, VisibleLine, VisibleText, visible_text
 
 _JOB_LINK = re.compile(r"/jobs/view/([^/?#]*)")
-_CANONICAL_URL = "https://www.linkedin.com/jobs/view/{linkedin_id}"
+_CANONICAL_URL = "https://www.linkedin.com/jobs/view/{external_id}"
 _CARD_KEY = re.compile(r"job-card-component-ref-([0-9]+)")
 _DISMISS_LABEL = re.compile(r"Descartar\b[^«]*«(.+)»", re.IGNORECASE)
 _PARENTHESIS = re.compile(r"(.*\S)\s*\(([^()]*)\)")
@@ -60,7 +60,7 @@ def _split_modality(location: str | None) -> tuple[str | None, Modality]:
 
 
 def _component_offer(
-    text: VisibleText, linkedin_id: str, card: VisibleElement
+    text: VisibleText, external_id: str, card: VisibleElement
 ) -> JobOffer | None:
     lines = [
         line
@@ -75,11 +75,11 @@ def _component_offer(
     )
     location, modality = _split_modality(location)
     return JobOffer(
-        linkedin_id=linkedin_id,
+        external_id=external_id,
         title=title,
         company=company,
         modality=modality,
-        url=_CANONICAL_URL.format(linkedin_id=linkedin_id),
+        url=_CANONICAL_URL.format(external_id=external_id),
         location=location,
     )
 
@@ -147,11 +147,11 @@ def extract_cards(html: str) -> tuple[JobOffer, ...]:
         title = inside[0].text if inside else ""
         company, location = _company_and_location(title, outside)
         offers[link_id] = JobOffer(
-            linkedin_id=link_id,
+            external_id=link_id,
             title=title,
             company=company,
             modality=Modality.UNKNOWN,
-            url=_CANONICAL_URL.format(linkedin_id=link_id),
+            url=_CANONICAL_URL.format(external_id=link_id),
             location=location,
         )
     return tuple(offers.values())

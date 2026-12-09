@@ -14,7 +14,7 @@ from job_helper.domain.scoring import Subscores
 class OfferForWriter:
     """Lo único que ve el modelo de una oferta: sin descripción, URL ni contacto."""
 
-    linkedin_id: str
+    external_id: str
     title: str
     company: str
     modality: Modality

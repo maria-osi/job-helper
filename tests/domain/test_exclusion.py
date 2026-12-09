@@ -13,8 +13,18 @@ from job_helper.domain.criteria import (
     Rules,
     SalaryPreference,
 )
-from job_helper.domain.exclusion import ExclusionDecision, exclude_card, exclude_offer
-from job_helper.domain.job_offer import AnnualSalary, JobOffer
+from job_helper.domain.exclusion import (
+    ExclusionDecision,
+    exclude_card,
+    exclude_offer,
+    exclude_unreliable,
+)
+from job_helper.domain.job_offer import (
+    AnnualSalary,
+    JobOffer,
+    ListingStatus,
+    TrustSignal,
+)
 from job_helper.domain.modality import Modality
 from job_helper.domain.seniority import Seniority
 
@@ -562,3 +572,49 @@ def test_must_mention_blank_term_matches_nothing(
 ) -> None:
     result = exclude_offer(offer(), criteria(must_mention=(term,)))
     assert result == discarded("must_mention")
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        (ListingStatus.CLOSED, discarded("closed")),
+        (ListingStatus.TO_VERIFY, KEPT),
+        (ListingStatus.OPEN, KEPT),
+        (None, KEPT),
+    ],
+)
+def test_exclude_unreliable_by_listing_status(
+    offer: OfferFactory, status: ListingStatus | None, expected: ExclusionDecision
+) -> None:
+    assert exclude_unreliable(offer(listing_status=status)) == expected
+
+
+def test_exclude_unreliable_discards_agency_signal(offer: OfferFactory) -> None:
+    signals = (TrustSignal.VERIFIED_PAGE, TrustSignal.RECRUITMENT_AGENCY_OR_CONSULTANCY)
+
+    assert exclude_unreliable(offer(company_trust_signals=signals)) == discarded(
+        "agency"
+    )
+
+
+def test_exclude_unreliable_other_signals_are_kept(offer: OfferFactory) -> None:
+    signals = (TrustSignal.VERIFIED_PAGE, TrustSignal.REPOST)
+
+    assert exclude_unreliable(offer(company_trust_signals=signals)) == KEPT
+
+
+def test_exclude_unreliable_closed_wins_over_agency(offer: OfferFactory) -> None:
+    decision = exclude_unreliable(
+        offer(
+            listing_status=ListingStatus.CLOSED,
+            company_trust_signals=(TrustSignal.RECRUITMENT_AGENCY_OR_CONSULTANCY,),
+        )
+    )
+
+    assert decision == discarded("closed")
+
+
+def test_offer_has_default_source_status_and_note(offer: OfferFactory) -> None:
+    built = offer()
+
+    assert (built.source, built.listing_status, built.note) == ("linkedin", None, None)

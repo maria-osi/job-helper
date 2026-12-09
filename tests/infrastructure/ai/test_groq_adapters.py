@@ -59,7 +59,7 @@ def answering(payload: object) -> tuple[GroqClient, FakePost]:
 
 def offer(**changes: Any) -> OfferForWriter:
     data: dict[str, Any] = {
-        "linkedin_id": "111",
+        "external_id": "111",
         "title": "Ingeniero N8N",
         "company": "Acme",
         "modality": Modality.REMOTE,

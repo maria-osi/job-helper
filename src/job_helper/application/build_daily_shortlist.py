@@ -51,15 +51,15 @@ def build_daily_shortlist(
 
         stack = extract_stack_text(profile)
         threshold = criteria.limits.fit_threshold
-        new_offers = [o for o in collected.offers if o.linkedin_id not in known]
+        new_offers = [o for o in collected.offers if o.external_id not in known]
         # Se extrae todo el lote antes de guardar nada: si falla, no queda
         # memoria, catálogo ni estado a medias.
         judgments = {
-            o.linkedin_id: extractor.extract(o.title, o.description, stack)
+            o.external_id: extractor.extract(o.title, o.description, stack)
             for o in new_offers
         }
         scored = [
-            score_offer(o, criteria, judgments[o.linkedin_id]) for o in new_offers
+            score_offer(o, criteria, judgments[o.external_id]) for o in new_offers
         ]
         passing = [s for s in scored if s.total >= threshold]
         shortlist = tuple(
@@ -71,7 +71,7 @@ def build_daily_shortlist(
             offer = item.offer
             memory.save_offer(
                 MemorizedOffer(
-                    linkedin_id=offer.linkedin_id,
+                    external_id=offer.external_id,
                     title=offer.title,
                     company=offer.company,
                     url=offer.url,
@@ -81,7 +81,7 @@ def build_daily_shortlist(
             )
             catalog.save(
                 CatalogedOffer(
-                    linkedin_id=offer.linkedin_id,
+                    external_id=offer.external_id,
                     title=offer.title,
                     company=offer.company,
                     url=offer.url,
@@ -91,11 +91,11 @@ def build_daily_shortlist(
                     subscores=item.subscores,
                     total=item.total,
                     saved_at=clock(),
-                    technologies=tuple(j.skill for j in judgments[offer.linkedin_id]),
-                    skills=judgments[offer.linkedin_id],
+                    technologies=tuple(j.skill for j in judgments[offer.external_id]),
+                    skills=judgments[offer.external_id],
                 )
             )
-            state.mark_state(offer.linkedin_id, OfferState.VISTO)
+            state.mark_state(offer.external_id, OfferState.VISTO)
         return shortlist
 
     return execute

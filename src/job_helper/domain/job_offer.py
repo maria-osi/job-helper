@@ -1,4 +1,4 @@
-"""Oferta de empleo de LinkedIn y su salario anual."""
+"""Oferta de empleo, de LinkedIn o de otra fuente, y su salario anual."""
 
 from dataclasses import dataclass
 from enum import StrEnum
@@ -16,6 +16,14 @@ class TrustSignal(StrEnum):
     REPOST = "repost"
 
 
+class ListingStatus(StrEnum):
+    """Estado del anuncio según la fuente: abierto, por verificar o cerrado."""
+
+    OPEN = "open"
+    TO_VERIFY = "to_verify"
+    CLOSED = "closed"
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AnnualSalary:
     minimum: int | None
@@ -24,7 +32,7 @@ class AnnualSalary:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobOffer:
-    linkedin_id: str
+    external_id: str
     title: str
     company: str
     modality: Modality
@@ -38,3 +46,6 @@ class JobOffer:
     hiring_contact: str | None = None
     company_trust_signals: tuple[TrustSignal, ...] = ()
     company_size: tuple[int, int] | None = None
+    source: str = "linkedin"
+    listing_status: ListingStatus | None = None
+    note: str | None = None

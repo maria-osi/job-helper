@@ -77,19 +77,19 @@ def found(offers: tuple[CatalogedOffer, ...], text: str | None) -> FoundOffers:
     return FoundOffers(
         query=OfferQuery(period=Period.THIS_MONTH, terms=("N8N",)),
         offers=tuple(
-            FoundOffer(offer=o, reason=f"Razón {o.linkedin_id}") for o in offers
+            FoundOffer(offer=o, reason=f"Razón {o.external_id}") for o in offers
         ),
         summary=summarize_offers(offers),
         summary_text=text,
     )
 
 
-def cataloged(linkedin_id: str, title: str, total: int) -> CatalogedOffer:
+def cataloged(external_id: str, title: str, total: int) -> CatalogedOffer:
     return CatalogedOffer(
-        linkedin_id=linkedin_id,
+        external_id=external_id,
         title=title,
         company=f"Empresa {title}",
-        url=f"https://example.com/{linkedin_id}",
+        url=f"https://example.com/{external_id}",
         modality=Modality.REMOTE,
         salary=None,
         description=None,

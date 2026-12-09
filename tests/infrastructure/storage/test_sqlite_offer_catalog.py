@@ -32,7 +32,7 @@ SUBSCORES = Subscores(
 
 
 def make_offer(
-    linkedin_id: str = "1",
+    external_id: str = "1",
     *,
     saved_at: datetime = NOW,
     title: str = "Python Developer",
@@ -41,10 +41,10 @@ def make_offer(
     technologies: tuple[str, ...] = ("Python", "SQL"),
 ) -> CatalogedOffer:
     return CatalogedOffer(
-        linkedin_id=linkedin_id,
+        external_id=external_id,
         title=title,
         company="Acme",
-        url=f"https://example.com/jobs/{linkedin_id}",
+        url=f"https://example.com/jobs/{external_id}",
         modality=Modality.REMOTE,
         salary=salary,
         description=description,
@@ -67,7 +67,7 @@ def test_persists_and_replaces_by_id(tmp_path: Path) -> None:
     catalog.save(replacement)
     catalog.save(make_offer("2", description=None))
 
-    stored = {o.linkedin_id: o for o in catalog.list_offers()}
+    stored = {o.external_id: o for o in catalog.list_offers()}
     assert set(stored) == {"1", "2"}
     assert stored["1"] == replacement
     assert stored["1"].salary is None
@@ -128,7 +128,7 @@ def test_suppress_before_is_idempotent(tmp_path: Path) -> None:
     assert catalog.suppress_before(cutoff) == 1
     assert catalog.suppress_before(cutoff) == 0
 
-    assert {o.linkedin_id for o in catalog.list_offers()} == {"edge", "new"}
+    assert {o.external_id for o in catalog.list_offers()} == {"edge", "new"}
 
 
 def corrupt(data_dir: Path) -> Path:
@@ -203,7 +203,7 @@ def test_migrates_catalog_without_technologies(tmp_path: Path) -> None:
 
     catalog.save(make_offer("new"))
 
-    stored = {o.linkedin_id: o for o in catalog.list_offers()}
+    stored = {o.external_id: o for o in catalog.list_offers()}
     assert set(stored) == {"old", "new"}
     assert stored["old"].technologies == ()
     assert stored["new"].technologies == ("Python", "SQL")
@@ -241,7 +241,7 @@ def test_legacy_row_reads_empty_skills_and_adds_column(tmp_path: Path) -> None:
 
     catalog.save(dataclasses.replace(make_offer("new"), skills=skills))
 
-    stored = {o.linkedin_id: o for o in catalog.list_offers()}
+    stored = {o.external_id: o for o in catalog.list_offers()}
     assert stored["old"].skills == ()
     assert stored["new"].skills == skills
     with sqlite3.connect(tmp_path / CATALOG_FILE_NAME) as conn:
@@ -276,7 +276,7 @@ def test_required_round_trip_and_legacy_rows(tmp_path: Path) -> None:
 
     catalog.save(dataclasses.replace(make_offer("new"), skills=skills))
 
-    stored = {o.linkedin_id: o for o in catalog.list_offers()}
+    stored = {o.external_id: o for o in catalog.list_offers()}
     assert stored["new"].skills == skills
     assert stored["old"].skills == (SkillCoverage("SQL", Coverage.FULL, True),)
     with sqlite3.connect(tmp_path / CATALOG_FILE_NAME) as conn:
@@ -297,3 +297,33 @@ def test_non_boolean_required_row_is_corrupt(tmp_path: Path, value: str) -> None
 
     assert "SQL" not in str(info.value)
     assert info.value.__cause__ is None
+
+
+def test_reads_catalog_saved_before_identity_change(tmp_path: Path) -> None:
+    old = make_offer("987")
+    with sqlite3.connect(tmp_path / CATALOG_FILE_NAME) as conn:
+        conn.execute(OLD_SCHEMA)
+        conn.execute(
+            "INSERT INTO offers VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                "987", old.title, old.company, old.url, old.modality.value,
+                None, None, 0, old.description, 80, 70, 100, 50, 60, 40, 77,
+                "2026-06-01T10:00:00+00:00",
+            ),
+        )  # fmt: skip
+
+    stored = SqliteOfferCatalog(tmp_path).list_offers()
+
+    assert [o.external_id for o in stored] == ["987"]
+    with sqlite3.connect(tmp_path / CATALOG_FILE_NAME) as conn:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(offers)")}
+    assert "linkedin_id" in columns
+    assert "external_id" not in columns
+
+
+def test_saves_external_id_in_linkedin_id_column(tmp_path: Path) -> None:
+    SqliteOfferCatalog(tmp_path).save(make_offer("abc"))
+
+    with sqlite3.connect(tmp_path / CATALOG_FILE_NAME) as conn:
+        ids = [row[0] for row in conn.execute("SELECT linkedin_id FROM offers")]
+    assert ids == ["abc"]

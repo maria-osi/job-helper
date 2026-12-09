@@ -16,6 +16,8 @@ from job_helper.domain.skill_coverage import Coverage, SkillCoverage
 CATALOG_FILE_NAME = "offer-catalog.sqlite"
 _CATALOG_ERROR = "No se pudo usar el catálogo de ofertas."
 
+# La columna `linkedin_id` guarda el `external_id` de la oferta; se conserva el
+# nombre para no migrar catálogos ya creados.
 _CREATE = """
 CREATE TABLE IF NOT EXISTS offers (
     linkedin_id TEXT PRIMARY KEY,
@@ -90,7 +92,7 @@ class SqliteOfferCatalog(OfferCatalog):
     def save(self, offer: CatalogedOffer) -> None:
         salary = offer.salary
         row = (
-            offer.linkedin_id,
+            offer.external_id,
             offer.title,
             offer.company,
             offer.url,
@@ -166,7 +168,7 @@ class SqliteOfferCatalog(OfferCatalog):
     def _to_offer(row: tuple) -> CatalogedOffer:
         salary = AnnualSalary(minimum=row[5], maximum=row[6]) if row[7] else None
         return CatalogedOffer(
-            linkedin_id=row[0],
+            external_id=row[0],
             title=row[1],
             company=row[2],
             url=row[3],

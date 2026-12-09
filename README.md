@@ -1,8 +1,8 @@
 # job-helper
 
-Ayuda para mi búsqueda de trabajo: una lista diaria con las 5 ofertas de LinkedIn que mejor encajan con mi perfil.
+Ayuda para mi búsqueda de trabajo: una lista diaria con las 5 ofertas de LinkedIn que mejor encajan con mi perfil y, aparte, la publicación en Notion de las ofertas nuevas de un Excel local que superan mi umbral.
 
-**Estado:** el proyecto puntúa las ofertas de LinkedIn y arma la lista diaria de hasta cinco. El dominio modela la oferta, los criterios, la exclusión, la puntuación determinista a partir del juicio de cobertura guardado, el estado de cada oferta, la búsqueda en el catálogo y los plazos de conservación. La aplicación tiene los casos de uso `build_daily_shortlist`, `build_purge_old_offers` y `build_find_offers`, el freno (`RunBrake`) y los puertos, entre ellos `TechnologyExtractor`. La infraestructura lee `criteria.yaml` y `profile.md`, abre la sesión de Chrome, recoge ofertas (`LinkedInOfferSource`), guarda el estado y el catálogo de ofertas en SQLite, la memoria semántica en Mem0 con Qdrant y embeddings de Ollama, y habla con Groq. El paquete `job_helper.bootstrap` monta los casos de uso. El notebook `notebooks/daily_shortlist.ipynb` ejecuta la lista diaria y `notebooks/offer_chat.ipynb` responde preguntas sobre las ofertas guardadas.
+**Estado:** el proyecto puntúa las ofertas de LinkedIn y arma la lista diaria de hasta cinco. El dominio modela la oferta, los criterios, la exclusión, la puntuación determinista a partir del juicio de cobertura guardado, el estado de cada oferta, la búsqueda en el catálogo y los plazos de conservación. La aplicación tiene los casos de uso `build_daily_shortlist`, `build_purge_old_offers` y `build_find_offers`, el freno (`RunBrake`) y los puertos, entre ellos `TechnologyExtractor`. La infraestructura lee `criteria.yaml` y `profile.md`, abre la sesión de Chrome, recoge ofertas (`LinkedInOfferSource`), guarda el estado y el catálogo de ofertas en SQLite, la memoria semántica en Mem0 con Qdrant y embeddings de Ollama, y habla con Groq. La fuente `ExcelOfferSource` lee `Ofertas_AI.xlsx`, `build_publish_offers` puntúa esas ofertas y `NotionApiPublisher` publica las que superan el umbral en Notion; `job-helper-publish-offers` lo ejecuta y `job-helper-schedule-offers` genera el plist de `launchd` que lo programa (ver [Ofertas del Excel y Notion](#ofertas-del-excel-y-notion)). El paquete `job_helper.bootstrap` monta los casos de uso. El notebook `notebooks/daily_shortlist.ipynb` ejecuta la lista diaria y `notebooks/offer_chat.ipynb` responde preguntas sobre las ofertas guardadas.
 
 ## Puesta en marcha
 
@@ -16,7 +16,7 @@ apm install --frozen
 cp .env.example .env
 ```
 
-Rellena `GITHUB_TOKEN` en `.env`. La lista diaria, el borrado de ofertas y el chat necesitan además `AI_API_KEY` y `AI_CHAT_MODEL` (ver [Variables, Ollama y Qdrant](#variables-ollama-y-qdrant)). Después ejecuta `/configure-models` en Claude Code.
+Rellena `GITHUB_TOKEN` en `.env`. La lista diaria, el borrado de ofertas y el chat necesitan además `AI_API_KEY` y `AI_CHAT_MODEL` (ver [Variables, Ollama y Qdrant](#variables-ollama-y-qdrant)); la publicación del Excel en Notion, esas dos y las de [Ofertas del Excel y Notion](#ofertas-del-excel-y-notion). Después ejecuta `/configure-models` en Claude Code.
 
 ## Comprobaciones
 
@@ -88,6 +88,7 @@ Ningún código lo borra.
 | `runs.jsonl` | Una línea por ejecución (también las de la lista diaria): inicio y fin, páginas visitadas, límites, señal y resultado |
 | `offer-state.sqlite` | Estado de cada oferta (`visto`, `rechazado`, `aplicado`) con su fecha |
 | `offer-catalog.sqlite` | Catálogo de las ofertas puntuadas: ID, título, empresa, URL, modalidad, salario, descripción, subpuntuaciones, total, habilidades con su cobertura y fecha de visto (`saved_at`). Sin `hiring_contact` |
+| `publish-offers.out.log`, `publish-offers.err.log` | Salida de la ejecución programada de `job-helper-publish-offers`: solo recuentos y, si falla, un mensaje fijo; los errores de lectura de `criteria.yaml` y `profile.md` nombran la ruta de esos ficheros, no datos de ofertas; un error no capturado fuera de `publish_offers` (por ejemplo de `uv`) iría con su traza a `data/publish-offers.err.log`, que puede incluir rutas pero no el token ni datos de oferta. Los crea `job-helper-schedule-offers` al escribir el plist; se conservan hasta que los borras tú |
 | `mem0-qdrant/` | Datos del Qdrant de la memoria semántica (vectores y descripciones) |
 | `mem0_history.db`, `mem0/` | Historial y configuración de Mem0 |
 
@@ -123,7 +124,7 @@ La recolección lee de cada oferta el nombre y el cargo de las personas reclutad
 - **Finalidad:** mostrarme el contacto de las ofertas que decido abrir, dentro de mi búsqueda de empleo.
 - **Base:** interés legítimo en mi búsqueda de empleo (RGPD 6.1.f).
 - **Conservación de `hiring_contact`:** solo vive en memoria durante la ejecución. No se escribe en disco, ni en el log, ni en mensajes de error, y no se envía a ningún servicio.
-- **Descripción de la oferta:** puede nombrar a personas reclutadoras. Se envía a Groq, fuera de tu ordenador y del Espacio Económico Europeo, para juzgar la cobertura de sus habilidades (ver [Qué sale de tu ordenador](#qué-sale-de-tu-ordenador)). Su embedding se calcula en local con Ollama, y la descripción se guarda en Qdrant, en el historial de Mem0 y en el catálogo local. La descripción conserva 30 días de uso y 5 años bloqueada, y después se suprime con el borrado manual (ver [Plazos y borrado manual](#plazos-y-borrado-manual)). El chat no envía la descripción; los campos que sí envía están en [Qué sale de tu ordenador en el chat](#qué-sale-de-tu-ordenador-en-el-chat).
+- **Descripción de la oferta:** puede nombrar a personas reclutadoras, también la del Excel, que redacta otro agente. Se envía a Groq, fuera de tu ordenador y del Espacio Económico Europeo, para juzgar la cobertura de sus habilidades (ver [Qué sale de tu ordenador](#qué-sale-de-tu-ordenador)). En las ofertas de LinkedIn, su embedding se calcula en local con Ollama, y la descripción se guarda en Qdrant, en el historial de Mem0 y en el catálogo local. En las del Excel, `build_publish_offers` no usa la memoria semántica: la descripción solo se guarda en el catálogo local, sin Qdrant ni Mem0. La descripción conserva 30 días de uso y 5 años bloqueada, y después se suprime con el borrado manual (ver [Plazos y borrado manual](#plazos-y-borrado-manual)). El chat no envía la descripción; los campos que sí envía están en [Qué sale de tu ordenador en el chat](#qué-sale-de-tu-ordenador-en-el-chat).
 - **Derechos:** de `hiring_contact` no queda copia. Si una descripción guardada te nombra, puedes dirigirte a mí como responsable del repositorio para acceder a ella, rectificarla o que la suprima.
 
 ## Lista diaria y memoria
@@ -214,9 +215,99 @@ Ejecútalo con las variables cargadas y Qdrant en marcha, por ejemplo con `uv ru
 
 Para usar `notebooks/daily_shortlist.ipynb`: carga el `.env` antes de arrancar Jupyter (`uv run --env-file .env jupyter lab`), con Qdrant levantado, Ollama en marcha y la sesión de LinkedIn iniciada, y ejecuta las celdas en orden. Muestra hasta cinco ofertas con sus seis subpuntuaciones, el total y las señales de confianza. No se ejecuta solo y se guarda sin salidas. Si la sesión está cerrada, muestra el mensaje y puede dejar `data/run-block`: bórralo a mano.
 
+## Ofertas del Excel y Notion
+
+`job-helper-publish-offers` lee las ofertas de un Excel local, las puntúa con la misma rúbrica que la lista diaria y publica en una base de Notion todas las nuevas que superan `fit_threshold` de `criteria.yaml`, sin tope por ejecución. No abre LinkedIn ni Chrome y no necesita Qdrant, Ollama ni Mem0: solo `profile.md`, `criteria.yaml`, Groq y Notion. La lista diaria de LinkedIn no cambia y conserva su tope de cinco (`SHORTLIST_SIZE`).
+
+### El Excel
+
+Otro agente deja cada día `Ofertas_AI.xlsx`; la ruta va en `OFFERS_XLSX_PATH`. `ExcelOfferSource` (`src/job_helper/infrastructure/sources/excel_offer_source.py`) lo lee así:
+
+- **Hojas:** `Ofertas` y `Descripciones`, unidas por la URL del enlace, no por el rango. Una oferta sin fila en `Descripciones` se puntúa con sus herramientas, su experiencia y sus funciones principales, y la nota de la publicación dice «sin descripción detallada».
+- **Cabeceras:** se localizan por su nombre en las primeras filas de cada hoja, no por posición ni por número de fila. Las obligatorias están en `REQUIRED_HEADERS` de ese fichero; si falta una hoja o una cabecera, `OffersFileError` nombra la hoja o la cabecera, sin contenido de celdas.
+- **URL:** sale del texto de la fórmula `=HYPERLINK("url", …)`. Una fila sin URL legible se omite y se cuenta como omitida. Con dos filas con la misma URL canónica, vale la primera.
+- **Libro abierto:** el lector solo lee, sin escribir ni bloquear el libro, y funciona con el libro abierto en Excel. Nunca lee el fichero de bloqueo `~$…`: si `OFFERS_XLSX_PATH` apunta a uno, falla con `OffersFileError` (`lock_file`). `.gitignore` ignora `Ofertas_AI.xlsx` y `~$*`.
+- **Puntos del otro agente:** no se leen.
+- **Descripción para Groq:** la descripción detallada, los requisitos y barreras y las condiciones de `Descripciones`, más las herramientas y la experiencia requerida de `Ofertas`. Un texto con español y ruso mezclados no falla.
+
+Se descartan antes de llamar a Groq las ofertas con estado «Cerrada», las que «Fuente y comprobación» marca como consultora o agencia y las que incumplen `criteria.yaml` (`exclude_offer`). Las «Por verificar» pasan y llegan a Notion con la nota «Por verificar». Las descartadas no se guardan ni se marcan como vistas: se vuelven a evaluar en cada ejecución, sin coste de Groq. Las que sí se puntúan van al catálogo local y, si no superan el umbral, se marcan `visto`. Una oferta de LinkedIn del Excel se identifica por su ID numérico, así que no se repite con una que ya estuviera en el catálogo; las demás, por su URL canónica.
+
+### La integración de Notion
+
+1. Crea una integración interna en Notion y copia su token de integración a `NOTION_API_TOKEN` en `.env`. Dale solo las capacidades de leer contenido e insertar contenido.
+2. Comparte con esa integración la base de destino desde Notion. Sin compartirla, Notion responde con un error de autorización.
+3. Copia el ID del **data source** de la base, no el de la página ni el de la base, a `NOTION_SHORTLIST_DATA_SOURCE_ID`.
+4. Crea a mano en la base la propiedad de texto «Nota». Es un requisito previo: el código no cambia el esquema de la base. Antes de publicar lee el esquema y, si «Nota» falta o no es de texto, no crea nada y falla con `missing_property`.
+
+La base necesita estas propiedades, con su nombre exacto (la fuente de verdad es `_entry_properties` en `src/job_helper/infrastructure/notion/notion_api_publisher.py`):
+
+| Propiedad | Tipo | Contenido |
+| --- | --- | --- |
+| Oferta | título | Título de la oferta |
+| Clave | texto | `fecha:fuente:id`, solo para consulta humana; no se usa para buscar |
+| Empresa, Ubicación | texto | Empresa y ubicación (la ubicación solo si hay) |
+| Fecha | fecha | Día de la ejecución |
+| URL | URL | Enlace de la oferta; de él depende que no se dupliquen filas |
+| Posición | número | Lugar por total entre todas las elegidas de la ejecución; 1 es la mejor |
+| Puntuación | número | Total |
+| Stack, Seniority, Modalidad y ubicación, Salario, Confianza empresa, Tamaño empresa | número | Las seis subpuntuaciones |
+| Estado | select | Siempre `nuevo` |
+| Fuente | select | `LinkedIn` o `Web` |
+| Modalidad | select | `remote`, `hybrid`, `onsite` o `unknown` |
+| Señales | multi-select | Solo las señales de confianza presentes; con el Excel, lo habitual es ninguna |
+| Nota | texto | «Por verificar» y «sin descripción detallada», unidas con «; »; sin nota, no se envía |
+
+El código no cambia el esquema ni amplía los select. A Notion no van la descripción, el perfil ni el contacto. El adaptador solo lee el esquema, consulta por URL y crea páginas: nunca edita ni borra. Si la consulta por URL encuentra la fila, no la vuelve a crear, aunque sea de otro día. Si falla a mitad, las ofertas de los lotes ya publicados quedan como `visto` y la siguiente ejecución encuentra por URL las filas creadas del lote que falló.
+
+### Variables y comando
+
+| Variable | Uso |
+| --- | --- |
+| `OFFERS_XLSX_PATH` | Ruta de `Ofertas_AI.xlsx` |
+| `NOTION_API_TOKEN` | Token de la integración. Es un secreto: va solo en `.env` |
+| `NOTION_SHORTLIST_DATA_SOURCE_ID` | ID del data source de la base de destino |
+| `NOTION_PUBLISH_TIMEOUT_SECONDS` | Opcional: tiempo máximo por petición, en segundos. Vacía, usa 30; un valor no numérico o no positivo es un error |
+
+Además, `AI_API_KEY` y `AI_CHAT_MODEL` para Groq. `.env.example` lista todos los nombres sin valor.
+
+```bash
+uv run --env-file .env job-helper-publish-offers
+```
+
+Escribe solo recuentos: leídas, omitidas, descartadas por regla, puntuadas, publicadas y ya presentes. Sale con 0 si termina, también sin ofertas que publicar, y con 1 y un mensaje fijo si falla. El mensaje nombra la variable ausente o no válida sin su valor. Un error de publicación lleva un `reason`; los `reason` y su mensaje están en `PUBLISH_ERROR_MESSAGES` (`src/job_helper/application/shortlist_publisher.py`). Ninguna salida ni error lleva el token, títulos, URL, el ID del data source ni cuerpos de respuesta de Notion. Cada petición espera como máximo `NOTION_PUBLISH_TIMEOUT_SECONDS`; un 429 se reintenta hasta tres veces con la espera que indica `Retry-After`, y un 5xx se reintenta solo al leer, nunca al crear.
+
+### Programación con `launchd`
+
+```bash
+uv run job-helper-schedule-offers
+```
+
+Genera el plist de usuario de `launchd` y lo escribe en `~/Library/LaunchAgents/`, o en la carpeta de `--output-dir`. No sobrescribe uno existente salvo con `--force`. Programa `job-helper-publish-offers` a las 10:30, hora local, con la raíz del proyecto como directorio de trabajo y la ruta absoluta de `uv`; si el Mac duerme a esa hora, corre al despertar. El token no entra en el plist: `uv run --env-file .env` lee el `.env` del proyecto. Los logs van a `data/publish-offers.out.log` y `data/publish-offers.err.log`.
+
+El comando no ejecuta `launchctl`: muestra los comandos y los ejecutas tú.
+
+```bash
+launchctl bootstrap gui/<uid> <ruta del plist>
+launchctl bootout gui/<uid>/<etiqueta>
+```
+
+El primero carga el agente; el segundo lo descarga. El comando imprime el `<uid>`, la ruta y la etiqueta ya rellenados. La programación lanza una sola ejecución cada vez: no lances dos a la vez, porque la consulta y la creación no son atómicas y dos ejecuciones simultáneas pueden duplicar una fila.
+
+### Filas acumuladas y qué sale de tu ordenador
+
+Sin tope por ejecución y sin plazo automático, las filas de Notion se acumulan hasta que las borras tú a mano en Notion. Ni `build_purge_old_offers` ni otro código las borra.
+
+Hacia Groq va la descripción del Excel (ver arriba) con el título y el texto de «Dominado» y «En aprendizaje» del perfil; sus condiciones están en [Qué sale de tu ordenador](#qué-sale-de-tu-ordenador). Hacia Notion van los campos de la tabla anterior, directamente por su API y por HTTPS, sin pasar por ningún otro servicio. Notion trata esos datos como encargado y también necesita contrato de encargo; el envío puede ser una transferencia fuera del Espacio Económico Europeo. Antes de usar datos reales, te quedan estos pendientes, que ni el código ni los agentes comprueban:
+
+- Revisar el contrato de encargo (DPA) de Groq y el de Notion para tu plan.
+- Comprobar en la lista oficial del EU-US Data Privacy Framework si Groq y Notion están certificados.
+- Si alguno no lo está, exigir cláusulas tipo (RGPD 46.2.c) en su contrato.
+
+La evaluación de impacto sigue pendiente: [docs/dpia.md](docs/dpia.md).
+
 ## Chat de ofertas
 
-`notebooks/offer_chat.ipynb` responde preguntas en lenguaje natural sobre las ofertas ya guardadas, por ejemplo «dame ofertas de este mes con N8N». Solo lee el catálogo local: no abre LinkedIn ni gasta el presupuesto de búsquedas, y no escribe estado ni memoria. El catálogo empieza vacío y lo llena la lista diaria; las ofertas vistas antes de este cambio no están.
+`notebooks/offer_chat.ipynb` responde preguntas en lenguaje natural sobre las ofertas ya guardadas, por ejemplo «dame ofertas de este mes con N8N». Solo lee el catálogo local: no abre LinkedIn ni gasta el presupuesto de búsquedas, y no escribe estado ni memoria. El catálogo empieza vacío y lo llenan la lista diaria y la publicación del Excel (`job-helper-publish-offers`); las ofertas vistas antes de este cambio no están.
 
 Cómo responde:
 
@@ -249,7 +340,8 @@ El proyecto usa [delivery-workflow](https://github.com/venturars/delivery-workfl
 ## Límites
 
 - Las pausas aleatorias evitan un ritmo de intervalos fijos, pero no se oculta la automatización ante LinkedIn.
-- El perfil, los criterios y los resultados se guardan en tu ordenador, fuera de git. Una parte sale hacia Groq (ver [Qué sale de tu ordenador](#qué-sale-de-tu-ordenador) y [Qué sale de tu ordenador en el chat](#qué-sale-de-tu-ordenador-en-el-chat)). Los embeddings se calculan en local.
-- No hay comando ni interfaz para marcar ofertas como `rechazado` o `aplicado`, ni para borrar: se usan desde Python. La lista diaria y el chat de ofertas se lanzan desde sus notebooks. Las respuestas del chat las genera un modelo y pueden equivocarse: comprueba la oferta en su URL.
+- El perfil, los criterios y los resultados se guardan en tu ordenador, fuera de git. Una parte sale hacia Groq (ver [Qué sale de tu ordenador](#qué-sale-de-tu-ordenador) y [Qué sale de tu ordenador en el chat](#qué-sale-de-tu-ordenador-en-el-chat)) y, para las ofertas del Excel, otra hacia Notion (ver [Ofertas del Excel y Notion](#ofertas-del-excel-y-notion)). Los embeddings se calculan en local.
+- La publicación en Notion solo crea filas: no edita ni borra, no sincroniza el estado de Notion de vuelta y no cambia el esquema de la base. Dos ejecuciones simultáneas pueden duplicar una fila. Los comandos `launchctl` los ejecutas tú.
+- No hay comando ni interfaz para marcar ofertas como `rechazado` o `aplicado`, ni para borrar: se usan desde Python. La lista diaria y el chat de ofertas se lanzan desde sus notebooks; la publicación del Excel, con `job-helper-publish-offers`. Las respuestas del chat las genera un modelo y pueden equivocarse: comprueba la oferta en su URL.
 
 La organización del código está en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

@@ -9,6 +9,7 @@ dependencies = [
     "langgraph>=1.2.25",
     "langgraph-checkpoint-sqlite>=3.1.3",
     "mem0ai>=2.2.1",
+    "openpyxl>=3.1.5",
     "playwright>=1.65.2",
     "pydantic>=2.14.4",
     "pyyaml>=6.0.4",
@@ -17,6 +18,8 @@ dependencies = [
 
 [project.scripts]
 job-helper-first-login = "job_helper.bootstrap:first_login"
+job-helper-publish-offers = "job_helper.bootstrap:publish_offers"
+job-helper-schedule-offers = "job_helper.bootstrap:schedule_offers"
 
 [build-system]
 requires = ["uv_build>=0.11.21,<0.12.0"]
@@ -61,6 +64,8 @@ modules = [
     "job_helper.infrastructure.ai",
     "job_helper.infrastructure.storage",
     "job_helper.infrastructure.browser",
+    "job_helper.infrastructure.notion",
+    "job_helper.infrastructure.scheduling",
 ]
 
 [[tool.importlinter.contracts]]
@@ -71,6 +76,17 @@ forbidden_modules = ["playwright"]
 ignore_imports = [
     "job_helper.infrastructure.browser -> playwright",
     "job_helper.infrastructure.browser.** -> playwright",
+]
+unmatched_ignore_imports_alerting = "none"
+
+[[tool.importlinter.contracts]]
+name = "openpyxl solo en sources"
+type = "forbidden"
+source_modules = ["job_helper"]
+forbidden_modules = ["openpyxl"]
+ignore_imports = [
+    "job_helper.infrastructure.sources -> openpyxl",
+    "job_helper.infrastructure.sources.** -> openpyxl",
 ]
 unmatched_ignore_imports_alerting = "none"
 
