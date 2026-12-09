@@ -8,13 +8,23 @@ import os
 import stat
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 from openpyxl import Workbook
 
+from job_helper.application.application_files import (
+    ApplicationFilesError,
+    ApplicationTexts,
+)
+from job_helper.application.application_writer import (
+    ApplicationWriterError,
+    WriteRequest,
+)
+from job_helper.application.correction_store import CorrectionStoreError
+from job_helper.application.cv_source import CvSourceError
 from job_helper.application.shortlist_publisher import (
     PUBLISH_ERROR_MESSAGES,
     ShortlistEntry,
@@ -30,6 +40,16 @@ from job_helper.bootstrap.publish_offers import (
 )
 from job_helper.domain.modality import Modality
 from job_helper.domain.scoring import Subscores
+from job_helper.domain.voice_example import DocumentKind, VoiceExample
+from job_helper.infrastructure.ai.groq_application_writer import (
+    GroqApplicationWriter,
+)
+from job_helper.infrastructure.ai.groq_client import GroqClient
+from job_helper.infrastructure.ai.settings import AiSettings
+from job_helper.infrastructure.documents.docx_application_files import (
+    DocxApplicationFiles,
+)
+from job_helper.infrastructure.documents.docx_cv_source import DocxCvSource
 from job_helper.infrastructure.notion.notion_api_publisher import (
     HttpResponse,
     NotionApiPublisher,
@@ -44,6 +64,9 @@ from job_helper.infrastructure.sources.excel_offer_source import (
     ExcelOfferSource,
 )
 from job_helper.infrastructure.sources.offers_file_error import OffersFileError
+from job_helper.infrastructure.storage.voice_corrections_file import (
+    VoiceCorrectionsFile,
+)
 
 PATH_MARK = "RUTA-MARCADOR-555"
 FILE_MARK = "LIBRO-MARCADOR-666"
@@ -364,3 +387,89 @@ def test_publish_config_error_has_no_cause_for_missing_variable(
     assert error.variable == missing
     assert_no_cause(error, (TOKEN, DATA_SOURCE, str(tmp_path), FILE_MARK))
     assert str(error) == f"Configuración no válida: {missing}."
+
+
+def test_application_files_error_has_no_cause_for_invalid_id_and_missing_files(
+    tmp_path: Path,
+) -> None:
+    files = DocxApplicationFiles(tmp_path / PATH_MARK, tmp_path / f"{FILE_MARK}.docx")
+    texts = ApplicationTexts(cv=(CONTENT_MARK,), letter=(CONTENT_MARK,))
+    calls = (
+        lambda: files.exists(f"../{PATH_MARK}"),
+        lambda: files.write("1", texts, texts),
+        lambda: files.read_drafts("1"),
+        lambda: files.read_final("1"),
+    )
+    for call in calls:
+        with pytest.raises(ApplicationFilesError) as caught:
+            call()
+        assert_no_cause(caught.value, (CONTENT_MARK,))
+
+
+def test_application_files_error_has_no_cause_for_corrupt_documents(
+    tmp_path: Path,
+) -> None:
+    folder = tmp_path / "out" / "1"
+    folder.mkdir(parents=True)
+    for name in ("cv.docx", "cover_letter.docx", "drafts.json"):
+        (folder / name).write_text(CONTENT_MARK, encoding="utf-8")
+    files = DocxApplicationFiles(tmp_path / "out", tmp_path / "cv.docx")
+
+    for call in (lambda: files.read_drafts("1"), lambda: files.read_final("1")):
+        with pytest.raises(ApplicationFilesError) as caught:
+            call()
+        assert_no_cause(caught.value, (CONTENT_MARK,))
+
+
+def test_cv_source_error_has_no_cause(tmp_path: Path) -> None:
+    broken = tmp_path / "cv.docx"
+    broken.write_text(CONTENT_MARK, encoding="utf-8")
+    for path in (broken, tmp_path / "ausente.docx"):
+        with pytest.raises(CvSourceError) as caught:
+            DocxCvSource(path).read()
+        assert_no_cause(caught.value, (CONTENT_MARK,))
+
+
+def test_application_writer_error_has_no_cause() -> None:
+    def post(url: str, headers: dict[str, str], body: bytes) -> bytes:
+        raise OSError(f"{BODY_MARK} {TOKEN}")
+
+    client = GroqClient(
+        AiSettings(api_key=TOKEN, chat_model="m"), lambda _: None, post=post
+    )
+    request = WriteRequest(
+        title="t",
+        company="c",
+        description=None,
+        cv=("a",),
+        profile_text="p",
+        facts=(),
+        claim_limit="l",
+        style_rules=(),
+        cv_examples=(),
+        letter_examples=(),
+    )
+    with pytest.raises(ApplicationWriterError) as caught:
+        GroqApplicationWriter(client).write(request)
+    assert_no_cause(caught.value, (BODY_MARK, TOKEN))
+
+
+def test_correction_store_error_has_no_cause(tmp_path: Path) -> None:
+    path = tmp_path / f"{FILE_MARK}.jsonl"
+    path.write_text(CONTENT_MARK, encoding="utf-8")
+    with pytest.raises(CorrectionStoreError) as read_error:
+        VoiceCorrectionsFile(path).recent(DocumentKind.CV, 3)
+    assert_no_cause(read_error.value, (CONTENT_MARK, FILE_MARK, str(tmp_path)))
+
+    blocker = tmp_path / "bloqueo"
+    blocker.write_text(CONTENT_MARK, encoding="utf-8")
+    example = VoiceExample(
+        external_id="1",
+        kind=DocumentKind.CV,
+        draft=CONTENT_MARK,
+        final=CONTENT_MARK,
+        saved_at=datetime(2026, 12, 9),
+    )
+    with pytest.raises(CorrectionStoreError) as write_error:
+        VoiceCorrectionsFile(blocker / "v.jsonl").save(example)
+    assert_no_cause(write_error.value, (CONTENT_MARK, str(tmp_path)))

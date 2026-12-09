@@ -16,7 +16,15 @@ def extract_stack_text(profile: str) -> str:
     Un encabezado Markdown abre sección y el siguiente la cierra. Cada sección
     sale con su nombre en la primera línea. No modifica el perfil.
     """
-    wanted = {normalize(MASTERED_HEADING), normalize(LEARNING_HEADING)}
+    return extract_matter_text(profile, (MASTERED_HEADING, LEARNING_HEADING))
+
+
+def extract_matter_text(profile: str, headings: tuple[str, ...]) -> str:
+    """Devuelve el texto de las secciones con esos encabezados, y nada más.
+
+    Misma regla que `extract_stack_text`, con los encabezados que se pasan.
+    """
+    wanted = {normalize(h) for h in headings}
     sections: list[list[str]] = []
     current: list[str] | None = None
     for line in profile.splitlines():
