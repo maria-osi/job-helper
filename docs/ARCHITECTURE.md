@@ -35,7 +35,7 @@ Referencia para ubicar el código.
 
 ## Estilo de los casos de uso
 
-Funciones fábrica que reciben sus puertos y devuelven `execute`. No se usan clases, con una excepción: `RunBrake` (R-AGT-03) es una clase con estado, una instancia por ejecución, porque guarda las páginas observadas y la fase de la ejecución entre llamadas.
+Funciones fábrica que reciben sus puertos y devuelven `execute`. No se usan clases, con una excepción: `RunBrake` (R-PAR-08) es una clase con estado, una instancia por ejecución, porque guarda las páginas observadas y la fase de la ejecución entre llamadas.
 
 ## Vocabulario de operaciones
 
@@ -165,9 +165,9 @@ No son `DomainError` ni están en el catálogo. Sus mensajes no incluyen claves,
 | 2026-12-04 | R-AGT-07 | PyYAML solo en `infrastructure/storage/`; Pydantic valida allí la forma de `criteria.yaml` y sus modelos no salen del paquete | El formato del fichero no se filtra al dominio ni a la aplicación |
 | 2026-12-04 | R-INF-01 | `find_criteria` convive con `FileCriteriaSource`, que implementa el puerto `CriteriaSource` | El caso de uso de la lista diaria definió el puerto; `find_criteria` sigue como función de lectura |
 | 2026-12-04 | R-DOM-01, R-INF-02 | Los modelos Pydantic comprueban la forma; las reglas de negocio las comprueba el dominio al construir `Criteria` | Los rangos y la suma de la rúbrica no se duplican en infraestructura |
-| 2026-12-04 | R-AGT-03 | `RunBrake` es una clase con estado, no una función fábrica | Guarda las páginas y la fase de la ejecución entre `start`, `observe` y `finish` |
-| 2026-12-04 | R-APL-03 | `RunBlockStore` y `RunLogStore` no tienen operación de borrado | Reanudar tras un bloqueo exige que la persona borre `data/run-block` a mano |
-| 2026-12-04 | R-FLU-08 | La raíz de composición es el paquete `bootstrap/`, que recibe la página, las rutas y los ajustes y no lee `.env` ni el entorno | Un montaje por caso de uso; quien llama abre y cierra Chrome |
+| 2026-12-04 | R-PAR-08 | `RunBrake` es una clase con estado, no una función fábrica | Guarda las páginas y la fase de la ejecución entre `start`, `observe` y `finish` |
+| 2026-12-04 | — | `RunBlockStore` y `RunLogStore` no tienen operación de borrado | Reanudar tras un bloqueo exige que la persona borre `data/run-block` a mano |
+| 2026-12-04 | R-FLU-08 | (Sustituida el 2026-12-09 en la entrada del entorno) La raíz de composición es el paquete `bootstrap/`, que recibe la página, las rutas y los ajustes y no lee `.env` ni el entorno | Un montaje por caso de uso; quien llama abre y cierra Chrome |
 | 2026-12-04 | R-INF-01 | El estado de ofertas (SQLite de LangGraph) y la memoria (Mem0 y Qdrant) viven en `infrastructure/ai/` | Mantiene LangChain, LangGraph, Mem0 y Qdrant en un solo paquete |
 | 2026-12-04 | R-APL-03 | El caso de uso solo conoce los puertos `OfferStateStore` y `SemanticMemory`; los plazos de conservación son constantes del dominio | Los plazos no son configurables y no dependen de ningún adaptador |
 | 2026-12-04 | R-INF-01, R-AGT-07 | (Sustituida el 2026-12-06 en proveedor, SDK, contrato y dependencia) Claude va detrás de los puertos `QuestionInterpreter` y `AnswerWriter`; el SDK `anthropic` solo se importa en `infrastructure/ai/anthropic_client.py` y lo limita el contrato «Anthropic solo en ai». Dependencia nueva: `anthropic>=2.17.0` | Poder cambiar de modelo sin tocar la aplicación; el SDK oficial evita reimplementar autenticación y errores de la API |
@@ -188,3 +188,6 @@ No son `DomainError` ni están en el catálogo. Sus mensajes no incluyen claves,
 | 2026-12-09 | R-INF-01, R-AGT-07 | Los DOCX se leen y escriben en `infrastructure/documents/` con `python-docx`, limitado por el contrato «python-docx solo en documents» | Poder cambiar el formato de los documentos sin tocar dominio ni aplicación |
 | 2026-12-09 | R-DOM-01, R-APL-03 | El modelo solo redacta el texto: las cifras, los marcadores, la comparación de borradores y el relleno de email y teléfono son código local; `WriteRequest` no tiene campo para el contacto | El modelo no ve datos de contacto ni decide qué es una cifra respaldada |
 | 2026-12-09 | R-INF-01 | Los pares de voz van en `voice_corrections.jsonl` dentro de `PERSONAL_DATA_DIR`, sin base de datos, y los borradores en `drafts.json` junto a cada candidatura | Son datos personales locales, fuera de git, que la persona puede abrir y borrar a mano |
+| 2026-12-09 | R-FLU-08 | La raíz de composición es el paquete `bootstrap/`, que recibe la página, las rutas, los ajustes y `environ` por parámetro y no lee `.env`; `publish_offers` usa `os.environ` cuando no se le pasa `environ` | Un montaje por caso de uso; quien llama abre y cierra Chrome; quien llama pasa el entorno; así se prueba cada montaje sin tocar el entorno real |
+| 2026-12-09 | R-ERR-03 | Estos errores técnicos se relanzan con `from None` y no conservan la causa: `SemanticMemoryError`, `GroqRequestError`, `OfferChatModelError`, `TechnologyExtractionError`, `ApplicationWriterError`, `ApplicationFilesError`, `CvSourceError`, `CorrectionStoreError`, `search_failed` y `ShortlistPublishError`. Lo mismo vale, por referencia, para los demás errores técnicos que «Errores técnicos de infraestructura» describe sin causa | La causa puede llevar la clave de la API, el texto de una oferta, el perfil o datos del CV |
+| 2026-12-09 | R-APL-02, R-PAR-09 | Los casos de uso reciben parámetros sueltos en `execute`, no un comando inmutable: `execute(question)`, `execute(external_id, replace=False)` y `execute(external_id)`; los casos sin entrada son `execute()` | Cada caso de uso tiene una o dos entradas simples; la validación ya vive dentro de `execute` |
