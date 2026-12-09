@@ -335,11 +335,11 @@ Cada respuesta que muestra el notebook lleva la marca «Texto generado por un mo
 
 ## CV y carta de una oferta
 
-`notebooks/cv_cover_letter.ipynb` prepara el CV adaptado y la carta de presentación de una oferta del catálogo local. Necesita `cv.docx` y `profile.md` en `PERSONAL_DATA_DIR`, el catálogo (`data/offer-catalog.sqlite`) y en `.env` `AI_API_KEY`, `AI_CHAT_MODEL`, `CV_EMAIL` y `CV_PHONE`. No abre LinkedIn ni Chrome y no usa Qdrant, Ollama ni Mem0. Arranca con `uv run --env-file .env jupyter lab`, ejecuta las celdas en orden y se guarda sin salidas.
+`notebooks/cv_cover_letter.ipynb` prepara el CV adaptado y la carta de presentación de una oferta del catálogo local. Necesita `cv.docx`, `profile.md` y `criteria.yaml` en `PERSONAL_DATA_DIR`, el catálogo (`data/offer-catalog.sqlite`) y en `.env` `AI_API_KEY`, `AI_CHAT_MODEL`, `CV_EMAIL` y `CV_PHONE`. No abre LinkedIn ni Chrome y no usa Qdrant, Ollama ni Mem0. Arranca con `uv run --env-file .env jupyter lab`, ejecuta las celdas en orden y se guarda sin salidas.
 
 ### Cómo se prepara
 
-1. La primera celda lista las ofertas del catálogo por total. Pones el identificador en `external_id`.
+1. La primera celda lista las ofertas del catálogo cuyo total alcanza el umbral de encaje, de mayor a menor (`list_catalog_offers`, con `select_fit_offers`). El umbral es `limits.fit_threshold` de `criteria.yaml`, el mismo de la lista diaria. Si ninguna lo alcanza, el notebook lo avisa. Pones el identificador en `external_id`.
 2. `prepare_application` (en `job_helper.bootstrap`) pide a Groq el CV adaptado y la carta, y una segunda llamada revisa el borrador contra las reglas de estilo. El CV adaptado conserva el número de párrafos del CV base; si el modelo devuelve otra forma, falla.
 3. El código rechaza el texto si trae años o cifras que no están en el CV ni en el perfil (error de dominio `application.figures_unsupported`). Los hechos que el modelo no puede contradecir (`FIXED_FACTS`) y el límite de afirmaciones (`CLAIM_LIMIT`) están en `src/job_helper/domain/candidate_facts.py`; las reglas de estilo, en `STYLE_RULES` de `application_text.py`.
 4. Los documentos se escriben en `output/<external_id>/`: `cv.docx` (copia de tu CV con el texto reemplazado), `cover_letter.docx` y `drafts.json` (los borradores, con los marcadores sin rellenar). La escritura es atómica: un fallo no deja ficheros a medias. Un identificador vacío, `.`, `..` o con rutas se rechaza.
