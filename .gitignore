@@ -31,3 +31,6 @@ output/
 
 # Fichero de bloqueo que Excel crea junto al libro abierto
 ~$*
+
+# Carpeta de datos personales (CV, perfil, criterios, sugerencias)
+datos personales/

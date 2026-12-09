@@ -2,7 +2,7 @@
 
 Ayuda para mi búsqueda de trabajo: una lista diaria con las 5 ofertas de LinkedIn que mejor encajan con mi perfil y, aparte, la publicación en Notion de las ofertas nuevas de un Excel local que superan mi umbral.
 
-**Estado:** el proyecto puntúa las ofertas de LinkedIn y arma la lista diaria de hasta cinco. El dominio modela la oferta, los criterios, la exclusión, la puntuación determinista a partir del juicio de cobertura guardado, el estado de cada oferta, la búsqueda en el catálogo y los plazos de conservación. La aplicación tiene los casos de uso `build_daily_shortlist`, `build_purge_old_offers` y `build_find_offers`, el freno (`RunBrake`) y los puertos, entre ellos `TechnologyExtractor`. La infraestructura lee `criteria.yaml` y `profile.md`, abre la sesión de Chrome, recoge ofertas (`LinkedInOfferSource`), guarda el estado y el catálogo de ofertas en SQLite, la memoria semántica en Mem0 con Qdrant y embeddings de Ollama, y habla con Groq. La fuente `ExcelOfferSource` lee `Ofertas_AI.xlsx`, `build_publish_offers` puntúa esas ofertas y `NotionApiPublisher` publica las que superan el umbral en Notion; `job-helper-publish-offers` lo ejecuta y `job-helper-schedule-offers` genera el plist de `launchd` que lo programa (ver [Ofertas del Excel y Notion](#ofertas-del-excel-y-notion)). El paquete `job_helper.bootstrap` monta los casos de uso. El notebook `notebooks/daily_shortlist.ipynb` ejecuta la lista diaria y `notebooks/offer_chat.ipynb` responde preguntas sobre las ofertas guardadas.
+**Estado:** el proyecto puntúa las ofertas de LinkedIn y arma la lista diaria de hasta cinco. El dominio modela la oferta, los criterios, la exclusión, la puntuación determinista a partir del juicio de cobertura guardado, el estado de cada oferta, la búsqueda en el catálogo y los plazos de conservación. La aplicación tiene los casos de uso, el freno (`RunBrake`) y los puertos; el mapa de piezas está en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). La infraestructura lee `criteria.yaml` y `profile.md`, abre la sesión de Chrome, recoge ofertas (`LinkedInOfferSource`), guarda el estado y el catálogo de ofertas en SQLite, la memoria semántica en Mem0 con Qdrant y embeddings de Ollama, y habla con Groq. La fuente `ExcelOfferSource` lee `Ofertas_AI.xlsx`, `build_publish_offers` puntúa esas ofertas y `NotionApiPublisher` publica las que superan el umbral en Notion; `job-helper-publish-offers` lo ejecuta y `job-helper-schedule-offers` genera el plist de `launchd` que lo programa (ver [Ofertas del Excel y Notion](#ofertas-del-excel-y-notion)). El paquete `job_helper.bootstrap` monta los casos de uso. Tres notebooks lo usan: `notebooks/daily_shortlist.ipynb` ejecuta la lista diaria, `notebooks/offer_chat.ipynb` responde preguntas sobre las ofertas guardadas y `notebooks/cv_cover_letter.ipynb` prepara el CV y la carta de una oferta del catálogo (ver [CV y carta de una oferta](#cv-y-carta-de-una-oferta)).
 
 ## Puesta en marcha
 
@@ -36,11 +36,11 @@ cp profile.example.md profile.md
 cp criteria.example.yaml criteria.yaml
 ```
 
-`.gitignore` deja fuera `profile.md` y `criteria.yaml`, así que `git status` no los muestra. Edita siempre las copias, nunca las plantillas. Ver también [Límites](#límites).
+Los ficheros reales viven en la carpeta que dice `PERSONAL_DATA_DIR` en `.env`, relativa a la raíz del proyecto (`.env.example` trae `datos personales`; sin la variable, la raíz). La lista diaria, la publicación del Excel y el CV con la carta leen de ahí `profile.md` y `criteria.yaml`; el CV y la carta leen también `cv.docx` y guardan `voice_corrections.jsonl`. `.gitignore` deja fuera `profile.md`, `criteria.yaml` y la carpeta `datos personales/`, así que `git status` no los muestra. Edita siempre las copias, nunca las plantillas. Ver también [Límites](#límites).
 
 ### Cómo se lee `criteria.yaml`
 
-`find_criteria` (`src/job_helper/infrastructure/storage/criteria_file.py`) lee el fichero en UTF-8 y devuelve un `Criteria` del dominio. Si no recibe ruta, lee `criteria.yaml` en el directorio de trabajo. Todas las claves son obligatorias, no hay valores por defecto y una clave desconocida se rechaza. Un fichero ausente, ilegible o de contenido no válido lanza `CriteriaFileError`, con la ruta y el campo en el mensaje (por ejemplo `searches[0].modality`) y sin valores del fichero. Las reglas del dominio, como que los pesos de la rúbrica sumen 100, fallan con su propio `DomainError`. `FileProfileSource` lee `profile.md` en UTF-8 como texto.
+`find_criteria` (`src/job_helper/infrastructure/storage/criteria_file.py`) lee el fichero en UTF-8 y devuelve un `Criteria` del dominio. Si no recibe ruta, lee `criteria.yaml` en el directorio de trabajo. Todas las claves son obligatorias, no hay valores por defecto y una clave desconocida se rechaza. Un fichero ausente, ilegible o de contenido no válido lanza `CriteriaFileError`, con la ruta y el campo en el mensaje (por ejemplo `searches[0].modality`) y sin valores del fichero. Las reglas del dominio, como que los pesos de la rúbrica sumen 100, fallan con su propio `DomainError`. `FileProfileSource` lee `profile.md` en UTF-8 como texto. Las secciones del perfil se reconocen por su encabezado Markdown (`extract_matter_text`).
 
 Claves que fijan el contrato de la plantilla:
 
@@ -152,7 +152,7 @@ La memoria semántica guarda en Mem0 el perfil (reemplaza la copia anterior) y, 
 
 ### Qué sale de tu ordenador
 
-El único servicio externo que recibe datos para un modelo es Groq (API compatible con OpenAI, `https://api.groq.com/openai/v1`). Para juzgar la cobertura de las habilidades recibe el título y la descripción de cada oferta nueva y el texto de «Dominado» y «En aprendizaje» de tu perfil, sin «Qué busco» ni el resto. Lo que recibe del chat está en [Qué sale de tu ordenador en el chat](#qué-sale-de-tu-ordenador-en-el-chat). No recibe `hiring_contact`, la sesión de LinkedIn ni el contenido de `data/` fuera de esos campos.
+El único servicio externo que recibe datos para un modelo es Groq (API compatible con OpenAI, `https://api.groq.com/openai/v1`). Para juzgar la cobertura de las habilidades recibe el título y la descripción de cada oferta nueva y el texto de «Dominado» y «En aprendizaje» de tu perfil, sin «Qué busco» ni el resto. Lo que recibe del chat está en [Qué sale de tu ordenador en el chat](#qué-sale-de-tu-ordenador-en-el-chat) y lo que recibe el CV con la carta, en [Qué sale de tu ordenador con el CV y la carta](#qué-sale-de-tu-ordenador-con-el-cv-y-la-carta). No recibe `hiring_contact`, la sesión de LinkedIn ni el contenido de `data/` fuera de esos campos.
 
 Los embeddings se calculan con Ollama en tu ordenador: el texto del perfil y de las ofertas que se convierten en vectores no sale de él. La configuración exige que Ollama y Qdrant estén en `127.0.0.1` o `localhost`, y sus clientes ignoran los proxies del entorno.
 
@@ -333,6 +333,35 @@ No incluyas datos personales de terceros en la pregunta, como nombres de persona
 
 Cada respuesta que muestra el notebook lleva la marca «Texto generado por un modelo de IA (Groq)». Un fallo no la lleva, porque no muestra texto del modelo. Qué dice sobre el AI Act está en [docs/ai-act.md](docs/ai-act.md).
 
+## CV y carta de una oferta
+
+`notebooks/cv_cover_letter.ipynb` prepara el CV adaptado y la carta de presentación de una oferta del catálogo local. Necesita `cv.docx` y `profile.md` en `PERSONAL_DATA_DIR`, el catálogo (`data/offer-catalog.sqlite`) y en `.env` `AI_API_KEY`, `AI_CHAT_MODEL`, `CV_EMAIL` y `CV_PHONE`. No abre LinkedIn ni Chrome y no usa Qdrant, Ollama ni Mem0. Arranca con `uv run --env-file .env jupyter lab`, ejecuta las celdas en orden y se guarda sin salidas.
+
+### Cómo se prepara
+
+1. La primera celda lista las ofertas del catálogo por total. Pones el identificador en `external_id`.
+2. `prepare_application` (en `job_helper.bootstrap`) pide a Groq el CV adaptado y la carta, y una segunda llamada revisa el borrador contra las reglas de estilo. El CV adaptado conserva el número de párrafos del CV base; si el modelo devuelve otra forma, falla.
+3. El código rechaza el texto si trae años o cifras que no están en el CV ni en el perfil (error de dominio `application.figures_unsupported`). Los hechos que el modelo no puede contradecir (`FIXED_FACTS`) y el límite de afirmaciones (`CLAIM_LIMIT`) están en `src/job_helper/domain/candidate_facts.py`; las reglas de estilo, en `STYLE_RULES` de `application_text.py`.
+4. Los documentos se escriben en `output/<external_id>/`: `cv.docx` (copia de tu CV con el texto reemplazado), `cover_letter.docx` y `drafts.json` (los borradores, con los marcadores sin rellenar). La escritura es atómica: un fallo no deja ficheros a medias. Un identificador vacío, `.`, `..` o con rutas se rechaza.
+
+Si ya hay documentos de esa oferta, `prepare_application` no los sobrescribe: devuelve `written=False` y el notebook lo avisa. Pon `replace = True` en la celda de ajustes para reemplazarlos.
+
+### Marcadores del CV
+
+Tu `cv.docx` lleva `{EMAIL}` y `{TELEFONO}` donde van esos datos. Sus valores salen de `CV_EMAIL` y `CV_PHONE`; si falta uno, el caso de uso falla con `PlaceholderValueError`, que nombra solo la variable. El modelo recibe los párrafos del cuerpo con los marcadores sin rellenar y los deja tal cual. El relleno se hace en local, también en tablas (incluidas las anidadas), cabeceras y pies, que no pasan por el modelo. El notebook avisa si el CV base no trae ningún marcador y si, tras rellenar, queda alguno sin sustituir.
+
+### Aprendizaje de tu estilo
+
+Edita los DOCX de `output/<external_id>/` y guárdalos. La última celda llama a `record_correction`, que compara cada documento con `drafts.json` y, si cambió, guarda el par (borrador, versión final) en `voice_corrections.jsonl`, en `PERSONAL_DATA_DIR`. No llama al modelo. Antes de guardar, devuelve los marcadores donde estaba tu email y tu teléfono, así que el fichero no los contiene. En las siguientes preparaciones, los 3 pares más recientes de cada tipo (CV y carta) van como ejemplos de tu voz. Sin correcciones registradas, no hay ejemplos.
+
+### Borrado y conservación de los documentos
+
+Borrar la carpeta `output/<external_id>/` suprime el CV, la carta y `drafts.json` de esa oferta. Borrar `voice_corrections.jsonl`, en `PERSONAL_DATA_DIR`, suprime los pares de voz. Ninguno de los dos tiene plazo automático: los borras tú. Los datos de la empresa que salen en los documentos vienen solo de la oferta del catálogo.
+
+### Qué sale de tu ordenador con el CV y la carta
+
+Hacia Groq van el título, la empresa y la descripción de la oferta; los párrafos del cuerpo del CV con los marcadores; las secciones del perfil que lista `PROFILE_HEADINGS` en `build_prepare_application.py`; los hechos, el límite y las reglas de estilo; y los pares de voz guardados. No van el email ni el teléfono, el contacto de la oferta, su URL ni el texto de tablas, cabeceras y pies. `WriteRequest` no tiene campo para ellos. El resultado se valida y se muestra como texto generado por un modelo; el notebook avisa de ello y de que usa los pares de voz. Las condiciones de Groq siguen pendientes (ver [Qué sale de tu ordenador](#qué-sale-de-tu-ordenador)). Todo fallo sale como `PrepareApplicationError` con un mensaje seguro, sin causa ni textos del CV.
+
 ## Cómo se trabaja
 
 El proyecto usa [delivery-workflow](https://github.com/venturars/delivery-workflow) en simple mode: los cambios van en `staging`, una tarea cada vez, y llegan a `main` con una pull request.
@@ -340,8 +369,8 @@ El proyecto usa [delivery-workflow](https://github.com/venturars/delivery-workfl
 ## Límites
 
 - Las pausas aleatorias evitan un ritmo de intervalos fijos, pero no se oculta la automatización ante LinkedIn.
-- El perfil, los criterios y los resultados se guardan en tu ordenador, fuera de git. Una parte sale hacia Groq (ver [Qué sale de tu ordenador](#qué-sale-de-tu-ordenador) y [Qué sale de tu ordenador en el chat](#qué-sale-de-tu-ordenador-en-el-chat)) y, para las ofertas del Excel, otra hacia Notion (ver [Ofertas del Excel y Notion](#ofertas-del-excel-y-notion)). Los embeddings se calculan en local.
+- El perfil, los criterios, el CV, los documentos de `output/`, los pares de voz y los resultados se guardan en tu ordenador, fuera de git. Una parte sale hacia Groq (ver [Qué sale de tu ordenador](#qué-sale-de-tu-ordenador), [Qué sale de tu ordenador en el chat](#qué-sale-de-tu-ordenador-en-el-chat) y [Qué sale de tu ordenador con el CV y la carta](#qué-sale-de-tu-ordenador-con-el-cv-y-la-carta)) y, para las ofertas del Excel, otra hacia Notion (ver [Ofertas del Excel y Notion](#ofertas-del-excel-y-notion)). Los embeddings se calculan en local.
 - La publicación en Notion solo crea filas: no edita ni borra, no sincroniza el estado de Notion de vuelta y no cambia el esquema de la base. Dos ejecuciones simultáneas pueden duplicar una fila. Los comandos `launchctl` los ejecutas tú.
-- No hay comando ni interfaz para marcar ofertas como `rechazado` o `aplicado`, ni para borrar: se usan desde Python. La lista diaria y el chat de ofertas se lanzan desde sus notebooks; la publicación del Excel, con `job-helper-publish-offers`. Las respuestas del chat las genera un modelo y pueden equivocarse: comprueba la oferta en su URL.
+- No hay comando ni interfaz para marcar ofertas como `rechazado` o `aplicado`, ni para borrar: se usan desde Python. La lista diaria, el chat de ofertas y el CV con la carta se lanzan desde sus notebooks; la publicación del Excel, con `job-helper-publish-offers`. Las respuestas del chat las genera un modelo y pueden equivocarse: comprueba la oferta en su URL.
 
 La organización del código está en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

@@ -60,6 +60,14 @@ REASONS: dict[str, ReasonSpec] = {
         kind=Kind.VALIDATION,
         message="La pregunta pasa de 500 caracteres.",
     ),
+    "figures_unsupported": ReasonSpec(
+        kind=Kind.VALIDATION,
+        message="El texto trae años o cifras que no están en el CV ni en el perfil.",
+    ),
+    "not_found": ReasonSpec(
+        kind=Kind.NOT_FOUND,
+        message="No hay una oferta con ese identificador en el catálogo.",
+    ),
     "blocked": ReasonSpec(
         kind=Kind.CONFLICT,
         message="La ejecución está bloqueada hasta que se borre el fichero de bloqueo.",

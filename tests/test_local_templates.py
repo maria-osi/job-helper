@@ -158,3 +158,16 @@ def test_criteria_example_has_must_mention() -> None:
 
     assert terms
     assert all(term.strip() for term in terms)
+
+
+def test_env_example_has_personal_variables_without_real_values() -> None:
+    lines = (ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
+    values = {
+        key: value.strip().strip('"')
+        for key, _, value in (
+            line.partition("=") for line in lines if "=" in line and line[0] != "#"
+        )
+    }
+    assert values["PERSONAL_DATA_DIR"] == "datos personales"
+    assert values["CV_EMAIL"] == ""
+    assert values["CV_PHONE"] == ""
