@@ -145,3 +145,52 @@ def test_total_is_weighted_sum_rounded_half_up(criteria: Criteria) -> None:
 
     assert scored.total == (weighted + 50) // 100
     assert scored.total == 70  # stack_fit neutro (50) sin tecnologías
+
+
+def optional(coverage: Coverage, name: str = "opt") -> SkillCoverage:
+    return SkillCoverage(name, coverage, required=False)
+
+
+def test_optional_none_skill_does_not_penalize(criteria: Criteria) -> None:
+    required = skills(Coverage.FULL, Coverage.PARTIAL, Coverage.NONE)
+
+    without = stack_fit(criteria, required)
+    with_optional = stack_fit(criteria, (*required, optional(Coverage.NONE)))
+
+    assert with_optional == without == 57
+
+
+def test_optional_covered_skill_counts_like_required(criteria: Criteria) -> None:
+    for coverage in (Coverage.FULL, Coverage.PARTIAL):
+        base = (SkillCoverage("req", Coverage.NONE),)
+        as_optional = stack_fit(criteria, (*base, optional(coverage)))
+        as_required = stack_fit(criteria, (*base, SkillCoverage("opt", coverage)))
+
+        assert as_optional == as_required
+
+    full = stack_fit(
+        criteria, (SkillCoverage("req", Coverage.NONE), optional(Coverage.FULL))
+    )
+    partial = stack_fit(
+        criteria, (SkillCoverage("req", Coverage.NONE), optional(Coverage.PARTIAL))
+    )
+    assert full == 50  # 10 / 20
+    assert partial == 35  # 7 / 20
+
+
+def test_all_required_keeps_previous_stack_fit(criteria: Criteria) -> None:
+    full, partial, none = Coverage.FULL, Coverage.PARTIAL, Coverage.NONE
+    judged = skills(full, partial, none, full, partial)
+    assert all(s.required for s in judged)
+
+    # Cálculo anterior al cambio: pesos entre 10 por habilidad, mitad hacia arriba.
+    found = 10 + 7 + 0 + 10 + 7
+    previous = (2 * 100 * found + 10 * len(judged)) // (2 * 10 * len(judged))
+
+    assert stack_fit(criteria, judged) == previous == 68
+
+
+def test_only_optional_none_skills_scores_fifty(criteria: Criteria) -> None:
+    judged = (optional(Coverage.NONE, "a"), optional(Coverage.NONE, "b"))
+
+    assert stack_fit(criteria, judged) == 50 == stack_fit(criteria, ())

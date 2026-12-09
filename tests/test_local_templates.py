@@ -98,6 +98,7 @@ def test_criteria_example_matches_contract() -> None:
     assert limits["fit_threshold"] == 70
 
     assert criteria["accepted_languages"] == ["inglés", "español", "ruso"]
+    assert criteria["must_mention"] and all(criteria["must_mention"])
     assert criteria["exclusions"]["required_languages"] == []
     for name in EXCLUSION_LISTS:
         values = criteria["exclusions"][name]
@@ -148,3 +149,12 @@ def test_env_example_has_names_without_secret_values() -> None:
         assert values[name] == ""
     assert "AI_BASE_URL" not in values
     assert not [name for name in values if name.startswith("ANTHROPIC")]
+
+
+def test_criteria_example_has_must_mention() -> None:
+    from job_helper.infrastructure.storage.criteria_file import find_criteria
+
+    terms = find_criteria(CRITERIA_EXAMPLE).must_mention
+
+    assert terms
+    assert all(term.strip() for term in terms)

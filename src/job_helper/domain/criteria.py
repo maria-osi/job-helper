@@ -94,3 +94,4 @@ class Criteria:
     rubric: Rubric
     rules: Rules
     accepted_languages: tuple[str, ...]
+    must_mention: tuple[str, ...]

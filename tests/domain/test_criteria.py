@@ -58,6 +58,7 @@ def test_criteria_round_trip(
     assert built.exclusions.contract_types == ("autónomo",)
     assert built.rules.missing_salary_does_not_penalize is True
     assert built.accepted_languages == ("español", "inglés", "alemán")
+    assert built.must_mention == ()
     rubric = built.rubric
     assert (
         rubric.stack_fit,

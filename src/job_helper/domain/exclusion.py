@@ -53,6 +53,13 @@ def exclude_offer(offer: JobOffer, criteria: Criteria) -> ExclusionDecision:
         return _discard("title_words")
     if _matches_any(description, exclusions.description_words):
         return _discard("description_words")
+    if (
+        criteria.must_mention
+        and description
+        and not _matches_any(title, criteria.must_mention)
+        and not _matches_any(description, criteria.must_mention)
+    ):
+        return _discard("must_mention")
     if _matches_any(title, exclusions.technologies) or _matches_any(
         description, exclusions.technologies
     ):

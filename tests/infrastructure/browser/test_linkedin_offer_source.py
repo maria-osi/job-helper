@@ -200,6 +200,7 @@ def make_criteria(
         ),
         rules=Rules(missing_salary_does_not_penalize=True, company_trust_signals=trust),
         accepted_languages=("español", "inglés"),
+        must_mention=(),
     )
 
 

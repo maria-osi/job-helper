@@ -45,12 +45,13 @@ cp criteria.example.yaml criteria.yaml
 Claves que fijan el contrato de la plantilla:
 
 - `accepted_languages` (primer nivel, obligatorio): idiomas que la oferta puede exigir sin descartarse. Es la fuente del filtro de idioma.
+- `must_mention` (primer nivel, obligatorio): `exclude_offer` descarta la oferta con la regla `must_mention` si tiene descripción y ni el título ni la descripción contienen ninguno como palabra completa. Una lista vacía desactiva el filtro y una oferta sin descripción no se descarta. Los términos viven solo en `criteria.yaml`; la plantilla trae ejemplos ficticios.
 - `modality` en cada búsqueda: un valor (`remote`, `hybrid`, `onsite` o `unknown`) o una lista no vacía de ellos. En `preferences`, `modality` sigue siendo un único valor.
 - `exclusions.required_languages`: ya no define los idiomas aceptados. La plantilla lo deja vacío.
 
 - `preferences.desired_seniority` (obligatorio): `junior`, `mid` o `senior`. La plantilla trae `mid`.
 
-Si ya tienes un `criteria.yaml`, añade `accepted_languages` y `preferences.desired_seniority` y vacía `exclusions.required_languages`; sin alguno de los dos, `find_criteria` falla con `content_invalid` y el nombre del campo.
+Si ya tienes un `criteria.yaml`, añade `accepted_languages`, `must_mention` (con `must_mention: []` el filtro no actúa) y `preferences.desired_seniority`, y vacía `exclusions.required_languages`. Sin `accepted_languages`, `must_mention` o `preferences.desired_seniority`, `find_criteria` falla con `content_invalid` y el nombre del campo; `exclusions.required_languages` se vacía.
 
 ## Sesión de Chrome y freno
 
@@ -138,14 +139,15 @@ La recolección lee de cada oferta el nombre y el cargo de las personas reclutad
 `stack_fit` es el porcentaje ponderado de las habilidades de la oferta que cubre tu stack, según el juicio guardado del modelo:
 
 - Cada habilidad pesa `MASTERED_WEIGHT` si el juicio es cobertura completa (`full`), `LEARNING_WEIGHT` si es parcial (`partial`) y 0 si no la cubre (`none`). La cuenta se hace en local, sin IA.
-- Una oferta sin habilidades vale 50, el valor neutro.
+- El juicio distingue requisito de valorable (`required`): `false` cuando la oferta dice «se valorará», «deseable», «plus» o equivalente, `true` en el resto. Una valorable cubierta pesa igual que un requisito y cuenta en el denominador; una valorable `none` no penaliza y no cuenta. Con todas las habilidades como requisito, el resultado es el mismo que sin esta distinción.
+- Una oferta sin habilidades, o con solo valorables `none`, vale 50, el valor neutro.
 - La lista de habilidades se normaliza (sin vacías ni repetidas, máximo 30).
 
 Si Groq falla, la lista termina con un error de extracción de mensaje fijo y no guarda ni marca ninguna oferta como `visto`: la siguiente ejecución las recoge de nuevo. Si Ollama no responde o falta el modelo de embeddings, la memoria falla con un mensaje fijo, no se marca como `visto` la oferta que no se pudo guardar y el proyecto no descarga ningún modelo.
 
 Recibe la página de Chrome ya abierta, las rutas, `data_dir` y los ajustes de IA: no lee `.env` ni el entorno, y quien lo llama abre y cierra Chrome.
 
-La memoria semántica guarda en Mem0 el perfil (reemplaza la copia anterior) y, de cada oferta puntuada (haya o no entrado en la lista), su ID, título, empresa, URL, descripción, total y la fecha `saved_at`. Guarda también cada una en el catálogo local (`data/offer-catalog.sqlite`), con el juicio de cobertura de sus habilidades (columna `skill_coverage`, y los nombres en `technologies`; un catálogo anterior se actualiza al guardar y sus filas se leen con lista vacía); una oferta ya guardada se reemplaza y las vistas antes de este cambio no entran. Después marca `visto` cada una. Mem0 se llama sin inferencia: no extrae hechos y la lista no lee la memoria de ofertas.
+La memoria semántica guarda en Mem0 el perfil (reemplaza la copia anterior) y, de cada oferta puntuada (haya o no entrado en la lista), su ID, título, empresa, URL, descripción, total y la fecha `saved_at`. Guarda también cada una en el catálogo local (`data/offer-catalog.sqlite`), con el juicio de cobertura de sus habilidades (columna `skill_coverage`, que guarda `skill`, `coverage` y `required`, y los nombres en `technologies`; las filas guardadas sin `required` se leen como requisito, sin migración; un catálogo anterior se actualiza al guardar y sus filas se leen con lista vacía); una oferta ya guardada se reemplaza y las vistas antes de este cambio no entran. Después marca `visto` cada una. Mem0 se llama sin inferencia: no extrae hechos y la lista no lee la memoria de ofertas.
 
 ### Qué sale de tu ordenador
 

@@ -14,3 +14,4 @@ class Coverage(Enum):
 class SkillCoverage:
     skill: str
     coverage: Coverage
+    required: bool = True

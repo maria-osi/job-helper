@@ -20,8 +20,10 @@ _ERROR = "No se pudieron extraer las tecnologías de las ofertas."
 _SYSTEM_PROMPT = (
     "Lees una oferta de empleo y el stack de una persona. Devuelve solo un array "
     "JSON de objetos con las tecnologías y habilidades que la oferta exige: "
-    '{"skill": texto, "coverage": "full" | "partial" | "none"}. "full" si el '
-    'stack la cubre del todo, "partial" si en parte y "none" si nada. Sin '
+    '{"skill": texto, "coverage": "full" | "partial" | "none", "required": '
+    'true | false}. "full" si el stack la cubre del todo, "partial" si en '
+    'parte y "none" si nada. "required" es false si la oferta la marca como '
+    '"se valorará", "deseable", "plus" o equivalente, y true en el resto. Sin '
     "explicaciones."
 )
 
@@ -43,7 +45,7 @@ def normalize_skills(items: list[SkillCoverage]) -> tuple[SkillCoverage, ...]:
         if not text or key in seen:
             continue
         seen.add(key)
-        result.append(SkillCoverage(text, item.coverage))
+        result.append(SkillCoverage(text, item.coverage, item.required))
         if len(result) == MAX_TECHNOLOGIES:
             break
     return tuple(result)
@@ -65,7 +67,10 @@ def _parse(content: str) -> tuple[SkillCoverage, ...]:
         coverage = entry.get("coverage")
         if not isinstance(skill, str) or not isinstance(coverage, str):
             raise ValueError
-        items.append(SkillCoverage(skill, Coverage(coverage)))
+        required = entry.get("required", True)
+        if not isinstance(required, bool):
+            raise ValueError
+        items.append(SkillCoverage(skill, Coverage(coverage), required))
     return normalize_skills(items)
 
 

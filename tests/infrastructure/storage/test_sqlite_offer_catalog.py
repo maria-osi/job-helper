@@ -1,6 +1,7 @@
 """SqliteOfferCatalog con SQLite real bajo `tmp_path`."""
 
 import dataclasses
+import json
 import sqlite3
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
@@ -246,3 +247,53 @@ def test_legacy_row_reads_empty_skills_and_adds_column(tmp_path: Path) -> None:
     with sqlite3.connect(tmp_path / CATALOG_FILE_NAME) as conn:
         columns = {row[1] for row in conn.execute("PRAGMA table_info(offers)")}
     assert "skill_coverage" in columns
+
+
+def _legacy_catalog(tmp_path: Path, skill_json: str) -> SqliteOfferCatalog:
+    old = make_offer("old", technologies=())
+    with sqlite3.connect(tmp_path / CATALOG_FILE_NAME) as conn:
+        conn.execute(OLD_SCHEMA)
+        conn.execute("ALTER TABLE offers ADD COLUMN technologies TEXT DEFAULT '[]'")
+        conn.execute("ALTER TABLE offers ADD COLUMN skill_coverage TEXT DEFAULT '[]'")
+        conn.execute(
+            "INSERT INTO offers VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                "old", old.title, old.company, old.url, old.modality.value,
+                40000, 50000, 1, old.description, 80, 70, 100, 50, 60, 40, 77,
+                "2026-06-01T10:00:00+00:00", "[]", skill_json,
+            ),
+        )  # fmt: skip
+    return SqliteOfferCatalog(tmp_path)
+
+
+def test_required_round_trip_and_legacy_rows(tmp_path: Path) -> None:
+    skills = (
+        SkillCoverage("Python", Coverage.FULL, True),
+        SkillCoverage("Kubernetes", Coverage.NONE, False),
+        SkillCoverage("Rust", Coverage.PARTIAL, False),
+    )
+    catalog = _legacy_catalog(tmp_path, '[{"skill": "SQL", "coverage": "full"}]')
+
+    catalog.save(dataclasses.replace(make_offer("new"), skills=skills))
+
+    stored = {o.linkedin_id: o for o in catalog.list_offers()}
+    assert stored["new"].skills == skills
+    assert stored["old"].skills == (SkillCoverage("SQL", Coverage.FULL, True),)
+    with sqlite3.connect(tmp_path / CATALOG_FILE_NAME) as conn:
+        (raw,) = conn.execute(
+            "SELECT skill_coverage FROM offers WHERE linkedin_id = 'new'"
+        ).fetchone()
+    assert [item["required"] for item in json.loads(raw)] == [True, False, False]
+
+
+@pytest.mark.parametrize("value", ['"no"', "null", "1", "[]"])
+def test_non_boolean_required_row_is_corrupt(tmp_path: Path, value: str) -> None:
+    catalog = _legacy_catalog(
+        tmp_path, f'[{{"skill": "SQL", "coverage": "full", "required": {value}}}]'
+    )
+
+    with pytest.raises(OfferCatalogError) as info:
+        catalog.list_offers()
+
+    assert "SQL" not in str(info.value)
+    assert info.value.__cause__ is None
