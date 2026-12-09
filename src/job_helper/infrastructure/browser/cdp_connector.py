@@ -27,6 +27,8 @@ SEARCH_BOX_NAME = re.compile(
     r"(title|cargo|puesto|t[íi]tulo).*(company|companies|empresa)", re.IGNORECASE
 )
 """Nombre accesible del cuadro de búsqueda de empleos, en inglés y español."""
+SEARCH_BOX_PLACEHOLDER = re.compile(r"describe (el empleo|the job)", re.IGNORECASE)
+"""Placeholder del cuadro del buscador semántico, en español e inglés."""
 
 
 @contextmanager
@@ -64,6 +66,10 @@ class _PlaywrightPage:
     def scroll(self, pixels: int) -> None:
         self._page.mouse.wheel(0, pixels)
 
+    def clear_search(self) -> None:
+        with _hide_search_failure():
+            self._search_box().fill("")
+
     def type_character(self, character: str) -> None:
         with _hide_search_failure():
             self._search_box().focus()
@@ -76,7 +82,9 @@ class _PlaywrightPage:
 
     def _search_box(self) -> Locator:
         # `first` evita el error de modo estricto, que copia el HTML de la página.
-        return self._page.get_by_role("combobox", name=SEARCH_BOX_NAME).first
+        semantic = self._page.get_by_placeholder(SEARCH_BOX_PLACEHOLDER)
+        classic = self._page.get_by_role("combobox", name=SEARCH_BOX_NAME)
+        return semantic.or_(classic).first
 
 
 class _PlaywrightConnection:

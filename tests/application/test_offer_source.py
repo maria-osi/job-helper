@@ -48,6 +48,9 @@ class FakePage:
     def scroll(self, pixels: int) -> None:
         self.calls.append(("scroll", pixels))
 
+    def clear_search(self) -> None:
+        self.calls.append(("clear_search", None))
+
     def type_character(self, character: str) -> None:
         self.calls.append(("type_character", character))
 
@@ -121,6 +124,7 @@ def test_session_double_delivers_a_browser_page() -> None:
 
     delivered = session.page()
     delivered.goto("https://www.linkedin.com/jobs/search/")
+    delivered.clear_search()
     delivered.type_character("a")
     delivered.submit_search()
     delivered.scroll(300)
@@ -131,6 +135,7 @@ def test_session_double_delivers_a_browser_page() -> None:
     assert delivered.content() == "<html></html>"
     assert page.calls == [
         ("goto", "https://www.linkedin.com/jobs/search/"),
+        ("clear_search", None),
         ("type_character", "a"),
         ("submit_search", None),
         ("scroll", 300),

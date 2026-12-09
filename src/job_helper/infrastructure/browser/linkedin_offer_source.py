@@ -1,8 +1,8 @@
 """Fuente de ofertas de LinkedIn sobre una página de navegador.
 
 Recorre las búsquedas de los criterios, lee las tarjetas y abre el detalle de
-las que pasan el primer filtro. Solo escribe las palabras de la búsqueda en el
-cuadro de búsqueda; no hace clic, no inicia sesión y no visita perfiles.
+las que pasan el primer filtro. Solo vacía el cuadro de búsqueda y escribe en él
+la frase de la búsqueda; no hace clic, no inicia sesión y no visita perfiles.
 `hiring_contact` solo vive en memoria: el adaptador no guarda nada ni añade
 texto de la página a ningún error.
 """
@@ -83,6 +83,7 @@ class LinkedInOfferSource:
         self._page.goto(target.url)
         self._brake.observe(self._page.url, self._page.title())
         if target.keywords:
+            self._page.clear_search()
             self._type_keywords(target.keywords)
             self._page.submit_search()
             self._brake.observe(self._page.url, self._page.title())

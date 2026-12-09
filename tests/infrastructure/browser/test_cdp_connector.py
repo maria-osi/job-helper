@@ -50,22 +50,42 @@ class FakeFailure:
 
 
 class FakeSearchBox:
-    def __init__(self, events: list[str], failure: FakeFailure) -> None:
+    def __init__(
+        self, events: list[str], failure: FakeFailure, present: bool = True
+    ) -> None:
         self.events = events
         self.failure = failure
+        self.present = present
+
+    def _act(self, stage: str, event: str) -> None:
+        self.failure.check(stage)
+        if not self.present:
+            raise leaking_error()
+        self.events.append(event)
 
     def focus(self) -> None:
-        self.failure.check("focus")
-        self.events.append("focus")
+        self._act("focus", "focus")
+
+    def fill(self, value: str) -> None:
+        self._act("fill", f"fill {value!r}")
 
     def press(self, key: str) -> None:
-        self.failure.check("press")
-        self.events.append(f"press {key}")
+        self._act("press", f"press {key}")
 
 
 class FakeMatches:
-    def __init__(self, box: FakeSearchBox) -> None:
-        self.first = box
+    """Doble de `Locator`: `or_` une coincidencias y `first` toma la primera."""
+
+    def __init__(self, boxes: list[FakeSearchBox], missing: FakeSearchBox) -> None:
+        self.boxes = boxes
+        self.missing = missing
+
+    def or_(self, other: "FakeMatches") -> "FakeMatches":
+        return FakeMatches(self.boxes + other.boxes, self.missing)
+
+    @property
+    def first(self) -> FakeSearchBox:
+        return self.boxes[0] if self.boxes else self.missing
 
 
 class FakeKeyboard:
@@ -93,20 +113,38 @@ class FakeNavigation:
 
 
 class FakeRawPage:
-    """Doble de la `Page` que envuelve el adaptador."""
+    """Doble de la `Page` que envuelve el adaptador.
 
-    def __init__(self, error: Exception | None = None, stage: str = "") -> None:
+    `boxes` dice qué cuadros tiene la página: `semantic`, `classic` o ninguno.
+    """
+
+    def __init__(
+        self,
+        error: Exception | None = None,
+        stage: str = "",
+        boxes: tuple[str, ...] = ("classic",),
+    ) -> None:
         self.events: list[str] = []
         self.failure = FakeFailure(error, stage)
         self.keyboard = FakeKeyboard(self.events, self.failure)
-        self.box = FakeSearchBox(self.events, self.failure)
+        self.boxes = {kind: FakeSearchBox(self.events, self.failure) for kind in boxes}
+        self.missing = FakeSearchBox(self.events, self.failure, present=False)
         self.lookups: list[tuple[str, Any]] = []
         self.waits_until: list[str] = []
+
+    def _matches(self, kind: str) -> FakeMatches:
+        found = [self.boxes[kind]] if kind in self.boxes else []
+        return FakeMatches(found, self.missing)
 
     def get_by_role(self, role: str, *, name: Any) -> FakeMatches:
         self.failure.check("lookup")
         self.lookups.append((role, name))
-        return FakeMatches(self.box)
+        return self._matches("classic")
+
+    def get_by_placeholder(self, text: Any) -> FakeMatches:
+        self.failure.check("lookup")
+        self.lookups.append(("placeholder", text))
+        return self._matches("semantic")
 
     def expect_navigation(self, *, wait_until: str) -> FakeNavigation:
         self.waits_until.append(wait_until)
@@ -123,7 +161,7 @@ def test_type_character_focuses_search_box_and_types() -> None:
     adapter(raw).type_character("ñ")
 
     assert raw.events == ["focus", "type ñ"]
-    assert [role for role, _ in raw.lookups] == ["combobox"]
+    assert {kind for kind, _ in raw.lookups} == {"placeholder", "combobox"}
 
 
 def test_submit_search_presses_enter_and_waits_for_load() -> None:
@@ -133,7 +171,74 @@ def test_submit_search_presses_enter_and_waits_for_load() -> None:
 
     assert raw.events == ["expect", "press Enter", "loaded"]
     assert raw.waits_until == ["load"]
-    assert [role for role, _ in raw.lookups] == ["combobox"]
+    assert {kind for kind, _ in raw.lookups} == {"placeholder", "combobox"}
+
+
+@pytest.mark.parametrize("box", ["semantic", "classic"])
+@pytest.mark.parametrize(
+    ("operation", "events"),
+    [
+        (lambda page: page.clear_search(), ["fill ''"]),
+        (lambda page: page.type_character("a"), ["focus", "type a"]),
+        (lambda page: page.submit_search(), ["expect", "press Enter", "loaded"]),
+    ],
+    ids=["clear", "type", "submit"],
+)
+def test_each_operation_works_on_either_box_without_clicks(
+    box: str, operation: Any, events: list[str]
+) -> None:
+    # El doble no tiene `click`: cualquier clic haría fallar la operación.
+    raw = FakeRawPage(boxes=(box,))
+
+    operation(adapter(raw))
+
+    assert raw.events == events
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [
+        lambda page: page.clear_search(),
+        lambda page: page.type_character("a"),
+        lambda page: page.submit_search(),
+    ],
+    ids=["clear", "type", "submit"],
+)
+def test_operation_without_any_box_fails_without_leak(operation: Any) -> None:
+    raw = FakeRawPage(boxes=())
+
+    with pytest.raises(ChromeSessionError) as raised:
+        operation(adapter(raw))
+
+    assert_search_failed_without_leak(raised.value)
+
+
+@pytest.mark.parametrize("stage", ["lookup", "fill"])
+@pytest.mark.parametrize("kind", [TimeoutError, RuntimeError])
+def test_clear_search_error_hides_page_text(stage: str, kind: type[Exception]) -> None:
+    raw = FakeRawPage(leaking_error(kind), stage)
+
+    with pytest.raises(ChromeSessionError) as raised:
+        adapter(raw).clear_search()
+
+    assert_search_failed_without_leak(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("placeholder", "matches"),
+    [
+        ("Describe el empleo que te gustaría", True),
+        ("Describe the job you want", True),
+        ("Ciudad, provincia o código postal", False),
+        ("Search by title, skill, or company", False),
+    ],
+)
+def test_search_box_placeholder_matches_spanish_and_english(
+    placeholder: str, matches: bool
+) -> None:
+    pattern = cdp_connector.SEARCH_BOX_PLACEHOLDER
+
+    assert bool(pattern.search(placeholder)) is matches
 
 
 @pytest.mark.parametrize(

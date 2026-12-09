@@ -5,7 +5,8 @@ from pathlib import Path
 import pytest
 
 from job_helper.domain.job_cards import extract_cards
-from job_helper.domain.modality import Modality
+from job_helper.domain.job_offer import JobOffer
+from job_helper.domain.modality import MODALITY_TEXTS, Modality
 
 FIXTURES = Path(__file__).parent.parent / "fixtures"
 CANONICAL = "https://www.linkedin.com/jobs/view/{}"
@@ -225,3 +226,129 @@ def test_css_classes_are_not_needed() -> None:
     (card,) = extract_cards(html)
 
     assert (card.title, card.company) == ("Titulo", "Acme")
+
+
+def _component(
+    linkedin_id: str,
+    title: str = "Puesto Ficticio",
+    company: str = "Acme Ficticia",
+    location: str = "Madrid (Híbrido)",
+    *,
+    verified: bool = False,
+    button: bool = True,
+    link: bool = False,
+) -> str:
+    """Tarjeta `componentkey` anidada dos veces, como la describe la issue."""
+    key = f'componentkey="job-card-component-ref-{linkedin_id}"'
+    first = "" if verified else title
+    heading = f'<p><span>{first}</span><span aria-hidden="true">{title}</span></p>'
+    dismiss = (
+        f'<button aria-label="Descartar empleo «{title}»"><svg></svg></button>'
+        if button
+        else ""
+    )
+    body = (
+        f"{heading}<div><p>{company}</p></div><p>{location}</p>"
+        f"<p><span>Visto</span><span> · </span><span>hace 1 día</span></p>{dismiss}"
+    )
+    if link:
+        body = f'<a href="/jobs/view/{linkedin_id}">{body}</a>'
+    return f"<div {key}><div {key}>{body}</div></div>"
+
+
+def _fields(card: JobOffer) -> tuple[str, str, str | None, Modality]:
+    return (card.title, card.company, card.location, card.modality)
+
+
+def test_component_cards_give_one_offer_per_id_in_document_order() -> None:
+    html = (
+        _component("902", "Rol Dos", "Beta Falsa", "España (En remoto)", link=True)
+        + _component("901", "Rol Uno", "Acme Ficticia", "Madrid (Híbrido)")
+        + _component("903", "Rol Tres", "Gamma Inventada", "Sevilla (Presencial)")
+        + _component("901", "Repetida", "Otra", "Cádiz")
+    )
+
+    cards = extract_cards(html)
+
+    assert [c.linkedin_id for c in cards] == ["902", "901", "903"]
+    assert [c.url for c in cards] == [CANONICAL.format(n) for n in (902, 901, 903)]
+    assert [_fields(c) for c in cards] == [
+        ("Rol Dos", "Beta Falsa", "España", Modality.REMOTE),
+        ("Rol Uno", "Acme Ficticia", "Madrid", Modality.HYBRID),
+        ("Rol Tres", "Gamma Inventada", "Sevilla", Modality.ONSITE),
+    ]
+
+
+def test_component_cards_replace_job_links() -> None:
+    html = _component("901") + _card("/jobs/view/555")
+
+    assert [c.linkedin_id for c in extract_cards(html)] == ["901"]
+
+
+def test_verified_card_takes_title_from_dismiss_button() -> None:
+    (card,) = extract_cards(_component("901", "Rol Verificado", verified=True))
+
+    assert _fields(card) == (
+        "Rol Verificado",
+        "Acme Ficticia",
+        "Madrid",
+        Modality.HYBRID,
+    )
+
+
+def test_component_title_falls_back_to_first_visible_line() -> None:
+    (card,) = extract_cards(_component("901", "Rol Sin Boton", button=False))
+
+    assert (card.title, card.company, card.location) == (
+        "Rol Sin Boton",
+        "Acme Ficticia",
+        "Madrid",
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "modality"),
+    [(t, m) for m, texts in MODALITY_TEXTS.items() for t in texts],
+)
+def test_component_location_gives_modality(text: str, modality: Modality) -> None:
+    (card,) = extract_cards(_component("901", location=f"Madrid ({text.title()})"))
+
+    assert (card.location, card.modality) == ("Madrid", modality)
+
+
+@pytest.mark.parametrize("location", ["Madrid", "Madrid (Centro)", "Híbrido en Madrid"])
+def test_component_location_without_modality_is_kept_whole(location: str) -> None:
+    (card,) = extract_cards(_component("901", location=location))
+
+    assert (card.location, card.modality) == (location, Modality.UNKNOWN)
+
+
+def test_component_card_without_title_is_omitted() -> None:
+    empty = '<div componentkey="job-card-component-ref-904"><p> · </p></div>'
+
+    cards = extract_cards(empty + _component("901"))
+
+    assert [c.linkedin_id for c in cards] == ["901"]
+
+
+@pytest.mark.parametrize("suffix", ["", "abc", "12a"])
+def test_componentkey_without_numeric_id_is_not_a_card(suffix: str) -> None:
+    key = f"job-card-component-ref-{suffix}"
+    html = f'<div componentkey="{key}"><p>No es tarjeta</p></div>'
+
+    assert extract_cards(html) == ()
+    assert [c.linkedin_id for c in extract_cards(html + _card("/jobs/view/5"))] == ["5"]
+
+
+@pytest.mark.parametrize(
+    ("body", "company"),
+    [("<p>Rol</p>", ""), ("<p>Rol</p><p>Acme Ficticia</p>", "Acme Ficticia")],
+)
+def test_component_card_without_company_or_location_is_kept(
+    body: str, company: str
+) -> None:
+    html = f'<div componentkey="job-card-component-ref-901">{body}</div>'
+
+    (card,) = extract_cards(html)
+
+    assert _fields(card) == ("Rol", company, None, Modality.UNKNOWN)

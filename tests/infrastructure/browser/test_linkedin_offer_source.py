@@ -29,6 +29,7 @@ from job_helper.domain.modality import Modality
 from job_helper.domain.offer_detail import extract_offer_detail
 from job_helper.domain.risk import RiskSignal
 from job_helper.domain.scoring import score_offer
+from job_helper.domain.search_urls import build_search_targets
 from job_helper.domain.seniority import Seniority
 from job_helper.domain.skill_coverage import Coverage, SkillCoverage
 from job_helper.infrastructure.browser.linkedin_offer_source import (
@@ -122,6 +123,9 @@ class FakePage:
 
     def scroll(self, pixels: int) -> None:
         self.events.append("scroll")
+
+    def clear_search(self) -> None:
+        self.events.append("clear")
 
     def type_character(self, character: str) -> None:
         self.events.append("type")
@@ -241,10 +245,10 @@ def test_order_per_search_and_per_detail() -> None:
 
     result = rig.source.collect(make_criteria(), frozenset())
 
-    keywords = "rol 0"
+    keywords = build_search_targets(make_criteria())[0].keywords
     scrolls = ["scroll", "wait"] * STEPS
     assert rig.events == [
-        *["goto", "title", "type"],
+        *["goto", "title", "clear", "type"],
         *(["wait", "type"] * (len(keywords) - 1)),
         *["submit", "title", "wait"],
         *scrolls,
@@ -463,22 +467,15 @@ def with_roles(criteria: Criteria, *roles: str) -> Criteria:
 
 
 @pytest.mark.parametrize(
-    ("roles", "text"),
+    "roles",
     [
-        (
-            ("Python Developer", "Data Engineer"),
-            "Python Developer OR Data Engineer",
-        ),
-        (
-            ("Ingeniería de Datos", "Diseño UX \U0001d400 数据"),
-            "Ingeniería de Datos OR Diseño UX \U0001d400 数据",
-        ),
+        ("Python Developer", "Data Engineer"),
+        ("Ingeniería de Datos", "Diseño UX \U0001d400 数据"),
     ],
 )
-def test_keywords_are_typed_one_character_at_a_time(
-    roles: tuple[str, ...], text: str
-) -> None:
+def test_keywords_are_typed_one_character_at_a_time(roles: tuple[str, ...]) -> None:
     criteria = with_roles(make_criteria(), *roles)
+    text = build_search_targets(criteria)[0].keywords
     rig = make_rig(criteria)
 
     rig.source.collect(criteria, frozenset())
@@ -486,12 +483,26 @@ def test_keywords_are_typed_one_character_at_a_time(
     query = parse_qs(urlsplit(rig.page.gotos[0]).query)
     assert rig.page.gotos[0].startswith(SEARCH_BASE)
     assert set(query) == {"location", "f_TPR", "f_WT"}
+    assert all(role in text for role in roles)
     assert rig.page.typed == list(text)
-    typing = ["type", *(["wait", "type"] * (len(text) - 1)), "submit"]
-    start = rig.events.index("type")
+    typing = ["clear", "type", *(["wait", "type"] * (len(text) - 1)), "submit"]
+    start = rig.events.index("clear")
     assert rig.events[:start] == ["goto", "title"]
     assert rig.events[start : start + len(typing)] == typing
     assert rig.events.index("submit") < rig.events.index("scroll")
+
+
+def test_box_is_cleared_once_per_search_before_typing() -> None:
+    criteria = make_criteria(searches=2)
+    rig = make_rig(criteria)
+
+    rig.source.collect(criteria, frozenset())
+
+    typing = [e for e in rig.events if e in ("clear", "type", "submit")]
+    expected: list[str] = []
+    for target in build_search_targets(criteria):
+        expected += ["clear", *["type"] * len(target.keywords), "submit"]
+    assert typing == expected
 
 
 def test_typing_waits_come_from_the_pacer() -> None:
@@ -501,23 +512,23 @@ def test_typing_waits_come_from_the_pacer() -> None:
     rig.source.collect(criteria, frozenset())
 
     pacer = HumanPacer(random.Random(SEED))
-    gaps = len("Python Developer") - 1
+    gaps = len(build_search_targets(criteria)[0].keywords) - 1
     assert rig.waits[:gaps] == [pacer.keystroke_gap() for _ in range(gaps)]
     low, high = KEYSTROKE_GAP_RANGE
     assert all(low <= seconds <= high for seconds in rig.waits[:gaps])
     assert rig.waits[gaps] == pacer.initial_wait()
 
 
-def test_search_without_roles_types_nothing() -> None:
-    criteria = with_roles(make_criteria())
+def test_search_without_text_clears_types_and_submits_nothing() -> None:
+    base = make_criteria()
+    empty = Search(roles=(), locations=(), modalities=(), posted_within="")
+    criteria = replace(base, searches=(empty,))
     rig = make_rig(criteria)
 
     result = rig.source.collect(criteria, frozenset())
 
-    assert "type" not in rig.events
-    assert "submit" not in rig.events
+    assert not {"clear", "type", "submit"} & set(rig.events)
     assert rig.events[:3] == ["goto", "title", "wait"]
-    assert "keywords" not in parse_qs(urlsplit(rig.page.gotos[0]).query)
     assert result.budget.searches == 1
     assert result.budget.offers_opened == 3
 
