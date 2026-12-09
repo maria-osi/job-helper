@@ -25,3 +25,9 @@ output/
 
 # Perfil de Chrome dedicado y estado local de ejecución
 .job-helper/
+
+# Selección personal generada por Codex
+/Ofertas_AI.xlsx
+
+# Fichero de bloqueo que Excel crea junto al libro abierto
+~$*

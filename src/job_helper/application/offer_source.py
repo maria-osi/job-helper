@@ -14,6 +14,8 @@ class CollectionResult:
 
     offers: tuple[JobOffer, ...]
     budget: VolumeBudget
+    skipped: int = 0
+    """Filas de la fuente omitidas por no tener un enlace legible."""
 
 
 @runtime_checkable

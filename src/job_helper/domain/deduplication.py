@@ -11,8 +11,8 @@ def deduplicate_offers(
     emitted: set[str] = set()
     kept: list[JobOffer] = []
     for offer in offers:
-        if offer.linkedin_id in seen_ids or offer.linkedin_id in emitted:
+        if offer.external_id in seen_ids or offer.external_id in emitted:
             continue
-        emitted.add(offer.linkedin_id)
+        emitted.add(offer.external_id)
         kept.append(offer)
     return tuple(kept)

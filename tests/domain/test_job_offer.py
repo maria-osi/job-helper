@@ -27,7 +27,7 @@ def test_job_offer_optional_fields_stay_empty(
         sector="software",
     )
 
-    assert bare.linkedin_id == "1001"
+    assert bare.external_id == "1001"
     assert bare.title == "Desarrollador backend"
     assert bare.company == "Ejemplo Software S.L."
     assert bare.modality == "unknown"

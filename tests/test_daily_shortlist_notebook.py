@@ -80,7 +80,7 @@ def run(code_cells: list[str]) -> dict[str, Any]:
 
 def scored(title: str, total: int, *, location: str | None, signals=()) -> ScoredOffer:
     offer = JobOffer(
-        linkedin_id=title,
+        external_id=title,
         title=title,
         company=f"Empresa {title}",
         modality=Modality.REMOTE,

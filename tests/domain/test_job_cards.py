@@ -25,7 +25,7 @@ def _card(
 def test_fixture_extracts_cards_in_document_order() -> None:
     cards = extract_cards(_fixture("search_results.html"))
 
-    assert [c.linkedin_id for c in cards] == ["111", "222", "333"]
+    assert [c.external_id for c in cards] == ["111", "222", "333"]
 
 
 def test_fixture_fields_of_each_card() -> None:
@@ -75,7 +75,7 @@ def test_empty_page_gives_empty_tuple() -> None:
 def test_link_variants_give_same_id_and_canonical_url(href: str) -> None:
     (card,) = extract_cards(_card(href))
 
-    assert card.linkedin_id == "123"
+    assert card.external_id == "123"
     assert card.url == CANONICAL.format("123")
     assert card.modality is Modality.UNKNOWN
 
@@ -100,7 +100,7 @@ def test_duplicate_id_first_wins() -> None:
 def test_order_follows_document_not_id() -> None:
     html = _card("/jobs/view/9") + _card("/jobs/view/2") + _card("/jobs/view/5")
 
-    assert [c.linkedin_id for c in extract_cards(html)] == ["9", "2", "5"]
+    assert [c.external_id for c in extract_cards(html)] == ["9", "2", "5"]
 
 
 def test_nested_card_uses_innermost_ancestor_with_text_outside_link() -> None:
@@ -229,7 +229,7 @@ def test_css_classes_are_not_needed() -> None:
 
 
 def _component(
-    linkedin_id: str,
+    external_id: str,
     title: str = "Puesto Ficticio",
     company: str = "Acme Ficticia",
     location: str = "Madrid (Híbrido)",
@@ -239,7 +239,7 @@ def _component(
     link: bool = False,
 ) -> str:
     """Tarjeta `componentkey` anidada dos veces, como la describe la issue."""
-    key = f'componentkey="job-card-component-ref-{linkedin_id}"'
+    key = f'componentkey="job-card-component-ref-{external_id}"'
     first = "" if verified else title
     heading = f'<p><span>{first}</span><span aria-hidden="true">{title}</span></p>'
     dismiss = (
@@ -252,7 +252,7 @@ def _component(
         f"<p><span>Visto</span><span> · </span><span>hace 1 día</span></p>{dismiss}"
     )
     if link:
-        body = f'<a href="/jobs/view/{linkedin_id}">{body}</a>'
+        body = f'<a href="/jobs/view/{external_id}">{body}</a>'
     return f"<div {key}><div {key}>{body}</div></div>"
 
 
@@ -270,7 +270,7 @@ def test_component_cards_give_one_offer_per_id_in_document_order() -> None:
 
     cards = extract_cards(html)
 
-    assert [c.linkedin_id for c in cards] == ["902", "901", "903"]
+    assert [c.external_id for c in cards] == ["902", "901", "903"]
     assert [c.url for c in cards] == [CANONICAL.format(n) for n in (902, 901, 903)]
     assert [_fields(c) for c in cards] == [
         ("Rol Dos", "Beta Falsa", "España", Modality.REMOTE),
@@ -282,7 +282,7 @@ def test_component_cards_give_one_offer_per_id_in_document_order() -> None:
 def test_component_cards_replace_job_links() -> None:
     html = _component("901") + _card("/jobs/view/555")
 
-    assert [c.linkedin_id for c in extract_cards(html)] == ["901"]
+    assert [c.external_id for c in extract_cards(html)] == ["901"]
 
 
 def test_verified_card_takes_title_from_dismiss_button() -> None:
@@ -328,7 +328,7 @@ def test_component_card_without_title_is_omitted() -> None:
 
     cards = extract_cards(empty + _component("901"))
 
-    assert [c.linkedin_id for c in cards] == ["901"]
+    assert [c.external_id for c in cards] == ["901"]
 
 
 @pytest.mark.parametrize("suffix", ["", "abc", "12a"])
@@ -337,7 +337,7 @@ def test_componentkey_without_numeric_id_is_not_a_card(suffix: str) -> None:
     html = f'<div componentkey="{key}"><p>No es tarjeta</p></div>'
 
     assert extract_cards(html) == ()
-    assert [c.linkedin_id for c in extract_cards(html + _card("/jobs/view/5"))] == ["5"]
+    assert [c.external_id for c in extract_cards(html + _card("/jobs/view/5"))] == ["5"]
 
 
 @pytest.mark.parametrize(

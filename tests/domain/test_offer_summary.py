@@ -19,16 +19,16 @@ SUBSCORES = Subscores(
 
 
 def make(
-    linkedin_id: str,
+    external_id: str,
     company: str,
     modality: Modality,
     salary: AnnualSalary | None,
 ) -> CatalogedOffer:
     return CatalogedOffer(
-        linkedin_id=linkedin_id,
+        external_id=external_id,
         title="Título",
         company=company,
-        url=f"https://www.linkedin.com/jobs/view/{linkedin_id}",
+        url=f"https://www.linkedin.com/jobs/view/{external_id}",
         modality=modality,
         salary=salary,
         description=None,

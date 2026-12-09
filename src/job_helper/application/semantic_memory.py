@@ -13,7 +13,7 @@ class SemanticMemoryError(Exception):
 class MemorizedOffer:
     """Lo único que se guarda de una oferta; no incluye el contacto."""
 
-    linkedin_id: str
+    external_id: str
     title: str
     company: str
     url: str

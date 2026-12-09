@@ -42,7 +42,7 @@ def _offer_data(offer: OfferForWriter) -> dict[str, object]:
     salary = offer.salary
     subscores = offer.subscores
     return {
-        "id": offer.linkedin_id,
+        "id": offer.external_id,
         "title": offer.title,
         "company": offer.company,
         "modality": offer.modality.value,

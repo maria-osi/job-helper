@@ -160,7 +160,8 @@ class Mem0SemanticMemory(SemanticMemory, OfferMemoryRetention):
         text = f"{offer.title}\n\n{offer.description or ''}".strip()
         metadata = {
             "kind": "offer",
-            "linkedin_id": offer.linkedin_id,
+            # Se conserva la clave `linkedin_id` de los recuerdos ya guardados.
+            "linkedin_id": offer.external_id,
             "title": offer.title,
             "company": offer.company,
             "url": offer.url,

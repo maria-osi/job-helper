@@ -20,7 +20,7 @@ DAY = timedelta(days=1)
 def cataloged() -> Callable[..., CatalogedOffer]:
     def build(**changes: Any) -> CatalogedOffer:
         fields: dict[str, Any] = {
-            "linkedin_id": "1",
+            "external_id": "1",
             "title": "Desarrollador backend",
             "company": "Ejemplo S.L.",
             "url": "https://www.linkedin.com/jobs/view/1",
@@ -61,12 +61,12 @@ def test_period_starts() -> None:
 def test_select_filters_by_period_and_term(
     cataloged: Callable[..., CatalogedOffer],
 ) -> None:
-    inside = cataloged(linkedin_id="1", saved_at=datetime(2030, 6, 3, tzinfo=UTC))
+    inside = cataloged(external_id="1", saved_at=datetime(2030, 6, 3, tzinfo=UTC))
     before_month = cataloged(
-        linkedin_id="2", saved_at=datetime(2030, 5, 31, 23, tzinfo=UTC)
+        external_id="2", saved_at=datetime(2030, 5, 31, 23, tzinfo=UTC)
     )
     other_term = cataloged(
-        linkedin_id="3",
+        external_id="3",
         description="Java",
         saved_at=datetime(2030, 6, 3, tzinfo=UTC),
     )
@@ -81,8 +81,8 @@ def test_select_filters_by_period_and_term(
 def test_select_requires_every_term(
     cataloged: Callable[..., CatalogedOffer],
 ) -> None:
-    both = cataloged(linkedin_id="1", description="Python y FastAPI")
-    one = cataloged(linkedin_id="2", description="Python")
+    both = cataloged(external_id="1", description="Python y FastAPI")
+    one = cataloged(external_id="2", description="Python")
 
     assert select_offers([both, one], query(Period.ANY, "python", "fastapi"), NOW) == (
         both,
@@ -92,8 +92,8 @@ def test_select_requires_every_term(
 def test_select_without_terms_filters_only_by_period(
     cataloged: Callable[..., CatalogedOffer],
 ) -> None:
-    today = cataloged(linkedin_id="1", saved_at=NOW - timedelta(hours=2))
-    old = cataloged(linkedin_id="2", saved_at=NOW - 3 * DAY)
+    today = cataloged(external_id="1", saved_at=NOW - timedelta(hours=2))
+    old = cataloged(external_id="2", saved_at=NOW - 3 * DAY)
 
     assert select_offers([today, old], query(Period.TODAY), NOW) == (today,)
     assert set(select_offers([today, old], query(Period.ANY), NOW)) == {today, old}
@@ -102,10 +102,10 @@ def test_select_without_terms_filters_only_by_period(
 def test_select_orders_by_total_then_saved_at_then_id(
     cataloged: Callable[..., CatalogedOffer],
 ) -> None:
-    high = cataloged(linkedin_id="9", total=90)
-    newer = cataloged(linkedin_id="8", total=80, saved_at=NOW - timedelta(hours=1))
-    older_b = cataloged(linkedin_id="7", total=80, saved_at=NOW - timedelta(hours=2))
-    older_a = cataloged(linkedin_id="6", total=80, saved_at=NOW - timedelta(hours=2))
+    high = cataloged(external_id="9", total=90)
+    newer = cataloged(external_id="8", total=80, saved_at=NOW - timedelta(hours=1))
+    older_b = cataloged(external_id="7", total=80, saved_at=NOW - timedelta(hours=2))
+    older_a = cataloged(external_id="6", total=80, saved_at=NOW - timedelta(hours=2))
 
     found = select_offers([older_b, newer, high, older_a], query(), NOW)
 
@@ -115,8 +115,8 @@ def test_select_orders_by_total_then_saved_at_then_id(
 def test_select_excludes_blocked_offers(
     cataloged: Callable[..., CatalogedOffer],
 ) -> None:
-    limit = cataloged(linkedin_id="1", saved_at=NOW - 30 * DAY)
-    blocked = cataloged(linkedin_id="2", saved_at=NOW - 30 * DAY - timedelta(seconds=1))
+    limit = cataloged(external_id="1", saved_at=NOW - 30 * DAY)
+    blocked = cataloged(external_id="2", saved_at=NOW - 30 * DAY - timedelta(seconds=1))
 
     assert select_offers([limit, blocked], query(), NOW) == (limit,)
 
@@ -125,7 +125,7 @@ def test_offer_without_description_is_searched_by_title_only(
     cataloged: Callable[..., CatalogedOffer],
 ) -> None:
     offer = cataloged(title="Ingeniero Python", description=None)
-    miss = cataloged(linkedin_id="2", title="Ingeniero", description=None)
+    miss = cataloged(external_id="2", title="Ingeniero", description=None)
 
     assert select_offers([offer, miss], query(Period.ANY, "python"), NOW) == (offer,)
 

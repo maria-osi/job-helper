@@ -38,13 +38,13 @@ HIGH, MID, LOW = 50000, 43000, 36000
 SAVED_AT = datetime(2030, 1, 1, tzinfo=UTC)
 
 
-def offer(linkedin_id: str, value: int) -> JobOffer:
+def offer(external_id: str, value: int) -> JobOffer:
     return JobOffer(
-        linkedin_id=linkedin_id,
+        external_id=external_id,
         title="Desarrollador backend",
         company="Acme",
         modality=Modality.REMOTE,
-        url=f"https://www.linkedin.com/jobs/view/{linkedin_id}",
+        url=f"https://www.linkedin.com/jobs/view/{external_id}",
         location="Madrid",
         salary=AnnualSalary(minimum=value, maximum=value),
     )
@@ -81,21 +81,21 @@ class Recorder:
     def load_known_ids(self) -> frozenset[str]:
         return self.known
 
-    def mark_state(self, linkedin_id: str, state: OfferState) -> None:
-        self.calls.append((f"mark-{state.value}", linkedin_id))
+    def mark_state(self, external_id: str, state: OfferState) -> None:
+        self.calls.append((f"mark-{state.value}", external_id))
 
-    def mark_rejected(self, linkedin_id: str) -> None: ...
+    def mark_rejected(self, external_id: str) -> None: ...
 
-    def mark_applied(self, linkedin_id: str) -> None: ...
+    def mark_applied(self, external_id: str) -> None: ...
 
     def save_profile(self, text: str) -> None:
         self._record("profile", "")
 
     def save_offer(self, offer: MemorizedOffer) -> None:
-        self._record("offer", offer.linkedin_id)
+        self._record("offer", offer.external_id)
 
     def save(self, offer: CatalogedOffer) -> None:
-        if f"catalog:{offer.linkedin_id}" in self.fail_on:
+        if f"catalog:{offer.external_id}" in self.fail_on:
             raise OfferCatalogError("fallo")
         self.catalog.append(offer)
 
@@ -207,10 +207,10 @@ def test_threshold_limit_order_and_ties() -> None:
 
     result = setup.execute()
 
-    assert [s.offer.linkedin_id for s in result] == ["2", "3", "5", "6", "7"]
+    assert [s.offer.external_id for s in result] == ["2", "3", "5", "6", "7"]
     assert {s.total for s in result} == {38}
     ordered = _shortlist([offer("1", MID), offer("2", HIGH)]).execute()
-    assert [s.offer.linkedin_id for s in ordered] == ["2", "1"]
+    assert [s.offer.external_id for s in ordered] == ["2", "1"]
 
 
 def test_excludes_known_ids() -> None:
@@ -219,7 +219,7 @@ def test_excludes_known_ids() -> None:
 
     result = setup.execute()
 
-    assert [s.offer.linkedin_id for s in result] == ["1"]
+    assert [s.offer.external_id for s in result] == ["1"]
     assert setup.source.seen == frozenset({"2"})
 
 
@@ -308,7 +308,7 @@ def test_saves_every_scored_offer_in_catalog() -> None:
 
     result = setup.execute()
 
-    saved = {o.linkedin_id: o for o in setup.recorder.catalog}
+    saved = {o.external_id: o for o in setup.recorder.catalog}
     assert set(saved) == {"1", "2"}
     assert saved["1"].total == result[0].total
     assert saved["1"].subscores == result[0].subscores
@@ -331,7 +331,7 @@ def test_saves_technologies_in_catalog() -> None:
 
     setup.execute()
 
-    saved = {o.linkedin_id: o for o in setup.recorder.catalog}
+    saved = {o.external_id: o for o in setup.recorder.catalog}
     assert saved["1"].technologies == ("Python", "SQL")
     assert saved["2"].technologies == ("Python", "SQL")
     assert len(extractor.requests) == 2
@@ -345,7 +345,7 @@ def test_known_offer_does_not_request_extraction() -> None:
     setup.execute()
 
     assert len(extractor.requests) == 1
-    assert [o.linkedin_id for o in setup.recorder.catalog] == ["1"]
+    assert [o.external_id for o in setup.recorder.catalog] == ["1"]
 
 
 def test_extraction_request_has_offer_text_and_no_profile() -> None:

@@ -11,7 +11,7 @@ from .skill_coverage import SkillCoverage
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class CatalogedOffer:
-    linkedin_id: str
+    external_id: str
     title: str
     company: str
     url: str

@@ -22,7 +22,9 @@ SOURCES = "job_helper.infrastructure.sources"
 AI = "job_helper.infrastructure.ai"
 STORAGE = "job_helper.infrastructure.storage"
 BROWSER = "job_helper.infrastructure.browser"
-ADAPTERS = [SOURCES, AI, STORAGE, BROWSER]
+NOTION = "job_helper.infrastructure.notion"
+SCHEDULING = "job_helper.infrastructure.scheduling"
+ADAPTERS = [SOURCES, AI, STORAGE, BROWSER, NOTION, SCHEDULING]
 PACKAGES = [
     "job_helper",
     "job_helper.domain",
@@ -46,6 +48,9 @@ OUTSIDE_BROWSER = [
     m for m in [*PACKAGE_MODULES, *NEW_MODULES] if not inside(m, BROWSER)
 ]
 OUTSIDE_AI = [m for m in [*PACKAGE_MODULES, *NEW_MODULES] if not inside(m, AI)]
+OUTSIDE_SOURCES = [
+    m for m in [*PACKAGE_MODULES, *NEW_MODULES] if not inside(m, SOURCES)
+]
 OUTSIDE_STORAGE = [
     m for m in [*PACKAGE_MODULES, *NEW_MODULES] if not inside(m, STORAGE)
 ]
@@ -168,6 +173,28 @@ def test_yaml_outside_storage_is_rejected(project: Path, module: str) -> None:
 )
 def test_yaml_inside_storage_is_allowed(project: Path, module: str) -> None:
     append_import(project, module, "import yaml")
+    if module not in PACKAGE_MODULES:
+        append_import(project, "job_helper.bootstrap", f"import {module}")
+    result = lint(project)
+    assert result.returncode == 0, result.stdout
+
+
+@pytest.mark.parametrize("module", OUTSIDE_SOURCES)
+def test_openpyxl_outside_sources_is_rejected(project: Path, module: str) -> None:
+    append_import(project, module, "import openpyxl")
+    assert_rejected(lint(project), module, "openpyxl")
+
+
+@pytest.mark.parametrize(
+    "module",
+    [
+        *(m for m in PACKAGE_MODULES if inside(m, SOURCES)),
+        f"{SOURCES}.nuevo",
+        f"{SOURCES}.nuevo_paquete.nuevo",
+    ],
+)
+def test_openpyxl_inside_sources_is_allowed(project: Path, module: str) -> None:
+    append_import(project, module, "import openpyxl")
     if module not in PACKAGE_MODULES:
         append_import(project, "job_helper.bootstrap", f"import {module}")
     result = lint(project)

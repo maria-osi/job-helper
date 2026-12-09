@@ -65,13 +65,13 @@ def use_groq(monkeypatch: pytest.MonkeyPatch, payloads: list[object]) -> FakeGro
 
 
 def offer(
-    linkedin_id: str, title: str, total: int, saved_at: datetime, description: str
+    external_id: str, title: str, total: int, saved_at: datetime, description: str
 ) -> CatalogedOffer:
     return CatalogedOffer(
-        linkedin_id=linkedin_id,
+        external_id=external_id,
         title=title,
-        company=f"Empresa {linkedin_id}",
-        url=f"https://example.com/jobs/{linkedin_id}",
+        company=f"Empresa {external_id}",
+        url=f"https://example.com/jobs/{external_id}",
         modality=Modality.REMOTE,
         salary=None,
         description=description,
@@ -110,7 +110,7 @@ def test_this_month_with_n8n_end_to_end(
         environ=ENV, data_dir=tmp_path, question="ofertas de este mes con N8N"
     )
 
-    assert [f.offer.linkedin_id for f in answer.offers] == ["2", "1"]
+    assert [f.offer.external_id for f in answer.offers] == ["2", "1"]
     assert answer.offers[0].reason == "Pide N8N"
     assert answer.offers[1].reason is None
     assert answer.summary_text == "Ofertas remotas de automatización."

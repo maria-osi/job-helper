@@ -33,12 +33,12 @@ SUBSCORES = Subscores(
 )
 
 
-def cataloged(linkedin_id: str, **changes: Any) -> CatalogedOffer:
+def cataloged(external_id: str, **changes: Any) -> CatalogedOffer:
     fields: dict[str, Any] = {
-        "linkedin_id": linkedin_id,
-        "title": f"Automatizador {linkedin_id}",
-        "company": f"Empresa {linkedin_id}",
-        "url": f"https://www.linkedin.com/jobs/view/{linkedin_id}",
+        "external_id": external_id,
+        "title": f"Automatizador {external_id}",
+        "company": f"Empresa {external_id}",
+        "url": f"https://www.linkedin.com/jobs/view/{external_id}",
         "modality": Modality.REMOTE,
         "salary": AnnualSalary(minimum=40000, maximum=50000),
         "description": "Flujos con N8N y APIs. Contacta con Persona Ejemplo.",
@@ -128,7 +128,7 @@ def test_find_offers_this_month_with_term() -> None:
 
     result = setup.find("  dame ofertas de este mes con N8N ")
 
-    assert [f.offer.linkedin_id for f in result.offers] == ["1"]
+    assert [f.offer.external_id for f in result.offers] == ["1"]
     assert result.query.period is Period.THIS_MONTH
     assert result.query.terms == ("n8n",)
     assert setup.interpreter.calls == [("dame ofertas de este mes con N8N", NOW.date())]
@@ -187,11 +187,11 @@ def test_shows_five_and_summarizes_all() -> None:
     result = setup.find("n8n")
 
     assert FIND_OFFERS_SIZE == 5
-    assert [f.offer.linkedin_id for f in result.offers] == ["7", "6", "5", "4", "3"]
+    assert [f.offer.external_id for f in result.offers] == ["7", "6", "5", "4", "3"]
     assert result.summary.count == 7
     assert len(result.summary.companies) == 7
     sent = setup.writer.calls[0]
-    assert [o.linkedin_id for o in sent[1]] == ["7", "6", "5", "4", "3"]
+    assert [o.external_id for o in sent[1]] == ["7", "6", "5", "4", "3"]
     assert sent[2] == result.summary
 
 
@@ -203,7 +203,7 @@ def test_cb02_any_period_without_terms_returns_best_five_unblocked() -> None:
 
     result = setup.find("lo mejor")
 
-    assert [f.offer.linkedin_id for f in result.offers] == ["7", "6", "5", "4", "3"]
+    assert [f.offer.external_id for f in result.offers] == ["7", "6", "5", "4", "3"]
     assert result.summary.count == 7
 
 
@@ -249,10 +249,10 @@ def test_reason_for_unknown_id_is_discarded() -> None:
 
     result = setup.find("n8n")
 
-    assert [f.offer.linkedin_id for f in result.offers] == ["1", "2", "3", "4", "5"]
+    assert [f.offer.external_id for f in result.offers] == ["1", "2", "3", "4", "5"]
     assert result.offers[0].reason == "Buena."
     assert all(f.reason is None for f in result.offers[1:])
-    assert "ghost" not in {f.offer.linkedin_id for f in result.offers}
+    assert "ghost" not in {f.offer.external_id for f in result.offers}
 
 
 def test_writer_receives_only_allowed_fields() -> None:
@@ -267,7 +267,7 @@ def test_writer_receives_only_allowed_fields() -> None:
     assert isinstance(sent, OfferForWriter)
     fields = {f.name for f in dataclasses.fields(sent)}
     assert fields == {
-        "linkedin_id",
+        "external_id",
         "title",
         "company",
         "modality",

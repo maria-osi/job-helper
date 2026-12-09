@@ -33,7 +33,7 @@ TRUST_SIGNALS = (
 def offer() -> Callable[..., JobOffer]:
     def build(**changes: Any) -> JobOffer:
         fields: dict[str, Any] = {
-            "linkedin_id": "1001",
+            "external_id": "1001",
             "title": "Desarrollador backend",
             "company": "Ejemplo Software S.L.",
             "location": "Madrid",

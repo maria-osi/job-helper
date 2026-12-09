@@ -1,13 +1,13 @@
 # job-helper
 
-Ayuda personal para la búsqueda de empleo: una lista diaria con las 5 ofertas de LinkedIn que mejor encajan con mi perfil.
+Ayuda personal para la búsqueda de empleo: una lista diaria con las 5 ofertas de LinkedIn que mejor encajan con mi perfil y, aparte, la publicación en Notion de las ofertas nuevas de un Excel local.
 Python con uv, arquitectura en capas y un notebook como presentación.
 
 Objetivo, alcance y principios: [docs/CONSTITUTION.md](docs/CONSTITUTION.md).
 
 ## Documentos
 
-- [README.md](README.md): qué es el proyecto, cómo ponerlo en marcha, cómo se leen el perfil y los criterios, la lista diaria con su memoria semántica, el chat de ofertas con Groq, el borrado manual y sus límites.
+- [README.md](README.md): qué es el proyecto, cómo ponerlo en marcha, cómo se leen el perfil y los criterios, la lista diaria con su memoria semántica, el chat de ofertas con Groq, las ofertas del Excel publicadas en Notion con su programación en `launchd`, el borrado manual y sus límites.
 - [docs/CONSTITUTION.md](docs/CONSTITUTION.md): para qué sirve el proyecto, qué entra y qué no, qué reglas no se negocian y cómo se tratan los datos personales.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): dónde va cada pieza de código, qué capa puede importar a cuál y cómo se nombran las cosas.
 
@@ -20,6 +20,8 @@ Objetivo, alcance y principios: [docs/CONSTITUTION.md](docs/CONSTITUTION.md).
 - Fronteras entre capas: `uv run lint-imports`
 - Memoria semántica: Qdrant en `127.0.0.1:6334` con el volumen `data/mem0-qdrant`, Ollama en marcha con `qwen3-embedding:0.6b` y las variables `AI_API_KEY` y `AI_CHAT_MODEL` de `.env` (README, «Lista diaria y memoria»).
 - Chat de ofertas: Groq con `AI_API_KEY` y `AI_CHAT_MODEL` de `.env` (README, «Chat de ofertas»).
+- Publicar el Excel en Notion: `uv run --env-file .env job-helper-publish-offers`. Necesita el Excel de `OFFERS_XLSX_PATH`, `NOTION_API_TOKEN`, `NOTION_SHORTLIST_DATA_SOURCE_ID`, `AI_API_KEY` y `AI_CHAT_MODEL` de `.env` (y `NOTION_PUBLISH_TIMEOUT_SECONDS`, opcional), `profile.md`, `criteria.yaml` y la propiedad de texto «Nota» en la base; no necesita Qdrant, Ollama, Chrome ni LinkedIn (README, «Ofertas del Excel y Notion»).
+- Programar la publicación: `uv run job-helper-schedule-offers` genera el plist de `launchd` (`--force`, `--output-dir`) y no ejecuta `launchctl`; la persona lo carga con los comandos que muestra (README, «Ofertas del Excel y Notion»).
 - Arranque: los notebooks `notebooks/daily_shortlist.ipynb` y `notebooks/offer_chat.ipynb` con `uv run --env-file .env jupyter lab`.
 
 ## Cómo se trabaja

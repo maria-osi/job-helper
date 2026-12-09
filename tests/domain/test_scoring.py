@@ -22,7 +22,7 @@ def criteria() -> Criteria:
 
 def make(**changes: object) -> JobOffer:
     fields: dict[str, object] = {
-        "linkedin_id": "1",
+        "external_id": "1",
         "title": "Desarrollador backend",
         "company": "Acme",
         "modality": Modality.REMOTE,

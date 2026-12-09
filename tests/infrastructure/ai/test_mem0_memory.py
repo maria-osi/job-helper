@@ -131,7 +131,7 @@ def test_config_and_payload_without_hiring_contact(tmp_path: Path) -> None:
 
     memory.save_offer(
         MemorizedOffer(
-            linkedin_id="1",
+            external_id="1",
             title="Backend",
             company="Acme",
             url="https://www.linkedin.com/jobs/view/1",
@@ -146,6 +146,26 @@ def test_config_and_payload_without_hiring_contact(tmp_path: Path) -> None:
     assert "hiring_contact" not in kwargs["metadata"]
     assert kwargs["metadata"]["saved_at"].endswith("Z")
     assert "hiring_contact" not in MemorizedOffer.__dataclass_fields__
+
+
+def test_payload_keeps_linkedin_id_key_with_external_id(tmp_path: Path) -> None:
+    client = FakeClient()
+    memory = Mem0SemanticMemory(SETTINGS, tmp_path, lambda *_: client)
+
+    memory.save_offer(
+        MemorizedOffer(
+            external_id="abc-9",
+            title="Backend",
+            company="Acme",
+            url="https://example.com/jobs/9",
+            description="APIs",
+            total=80,
+        )
+    )
+
+    metadata = client.added[0][1]["metadata"]
+    assert metadata["linkedin_id"] == "abc-9"
+    assert "external_id" not in metadata
 
 
 def test_config_uses_local_ollama_embeddings(tmp_path: Path) -> None:
@@ -248,7 +268,7 @@ def test_embedding_failure_is_memory_error_without_texts(
     )
     memory = Mem0SemanticMemory(SETTINGS, tmp_path, lambda *_: client)
     offer = MemorizedOffer(
-        linkedin_id="1",
+        external_id="1",
         title=secret,
         company="Acme",
         url="https://www.linkedin.com/jobs/view/1",

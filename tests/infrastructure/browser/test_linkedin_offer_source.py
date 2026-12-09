@@ -262,7 +262,7 @@ def test_order_per_search_and_per_detail() -> None:
     expected = [pacer.keystroke_gap() for _ in keywords[1:]]
     expected += [pacer.initial_wait()] + [pacer.step_gap() for _ in range(STEPS)]
     assert rig.waits[: len(expected)] == expected
-    assert [o.linkedin_id for o in result.offers] == ["111", "222", "333"]
+    assert [o.external_id for o in result.offers] == ["111", "222", "333"]
     assert rig.page.gotos[1:] == [f"{VIEW_BASE}{n}" for n in (111, 222, 333)]
     assert result.budget.searches == 1
     assert result.budget.offers_opened == 3
@@ -375,7 +375,7 @@ def test_seen_id_and_first_filter_do_not_consume_opening() -> None:
     result = rig.source.collect(criteria, seen)
 
     assert rig.page.gotos[1:] == [f"{VIEW_BASE}333"]
-    assert [o.linkedin_id for o in result.offers] == ["333"]
+    assert [o.external_id for o in result.offers] == ["333"]
     assert result.budget.offers_opened == 1
     assert seen == frozenset({"111"})
 
@@ -441,7 +441,7 @@ def test_offer_keeps_card_modality_and_location() -> None:
 
     result = rig.source.collect(criteria, frozenset())
 
-    first = next(o for o in result.offers if o.linkedin_id == "111")
+    first = next(o for o in result.offers if o.external_id == "111")
     assert first.location == "Madrid, España"
     assert first.modality is Modality.UNKNOWN
 
@@ -584,4 +584,4 @@ def test_first_filter_is_lenient_second_filter_still_strict(
 
     assert rig.page.gotos[1:] == [f"{VIEW_BASE}{n}" for n in opened]
     assert result.budget.offers_opened == len(opened)
-    assert [o.linkedin_id for o in result.offers] == emitted
+    assert [o.external_id for o in result.offers] == emitted
