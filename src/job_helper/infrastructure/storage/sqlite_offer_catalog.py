@@ -110,7 +110,11 @@ class SqliteOfferCatalog(OfferCatalog):
             json.dumps(list(offer.technologies), ensure_ascii=False),
             json.dumps(
                 [
-                    {"skill": s.skill, "coverage": s.coverage.value}
+                    {
+                        "skill": s.skill,
+                        "coverage": s.coverage.value,
+                        "required": s.required,
+                    }
                     for s in offer.skills
                 ],
                 ensure_ascii=False,
@@ -181,7 +185,18 @@ class SqliteOfferCatalog(OfferCatalog):
             saved_at=datetime.fromisoformat(row[16]),
             technologies=tuple(json.loads(row[17])),
             skills=tuple(
-                SkillCoverage(item["skill"], Coverage(item["coverage"]))
+                SkillCoverage(
+                    item["skill"],
+                    Coverage(item["coverage"]),
+                    _read_required(item),
+                )
                 for item in json.loads(row[18])
             ),
         )
+
+
+def _read_required(item: dict) -> bool:
+    required = item.get("required", True)
+    if not isinstance(required, bool):
+        raise ValueError
+    return required

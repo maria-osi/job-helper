@@ -43,16 +43,21 @@ def round_half_up(numerator: int, denominator: int) -> int:
 
 
 def _stack_fit(skills: tuple[SkillCoverage, ...]) -> int:
-    """Porcentaje ponderado de lo que pide la oferta que cubre el stack."""
-    if not skills:
+    """Porcentaje ponderado de lo que pide la oferta que cubre el stack.
+
+    Una habilidad valorable sin cubrir no cuenta ni en el numerador ni en el
+    denominador.
+    """
+    counted = [s for s in skills if s.required or s.coverage is not Coverage.NONE]
+    if not counted:
         return 50
     weights = {
         Coverage.FULL: MASTERED_WEIGHT,
         Coverage.PARTIAL: LEARNING_WEIGHT,
         Coverage.NONE: 0,
     }
-    found = sum(weights[s.coverage] for s in skills)
-    return round_half_up(100 * found, MASTERED_WEIGHT * len(skills))
+    found = sum(weights[s.coverage] for s in counted)
+    return round_half_up(100 * found, MASTERED_WEIGHT * len(counted))
 
 
 def _seniority(offer: JobOffer, desired: Seniority) -> int:

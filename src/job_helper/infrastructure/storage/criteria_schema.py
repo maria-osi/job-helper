@@ -107,6 +107,7 @@ class CriteriaSchema(_Block):
     """Contenido de `criteria.yaml`: todas las claves son obligatorias."""
 
     accepted_languages: list[str]
+    must_mention: list[str]
     searches: list[_SearchSchema]
     limits: _LimitsSchema
     preferences: _PreferencesSchema
@@ -149,4 +150,5 @@ class CriteriaSchema(_Block):
                 company_trust_signals=tuple(self.rules.company_trust_signals),
             ),
             accepted_languages=tuple(self.accepted_languages),
+            must_mention=tuple(self.must_mention),
         )

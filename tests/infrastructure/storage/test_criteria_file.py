@@ -35,6 +35,7 @@ def document() -> dict[str, Any]:
     """Documento válido de partida; cada test recibe una copia nueva."""
     return {
         "accepted_languages": ["inglés", "español", "ruso"],
+        "must_mention": ["IA", "machine learning"],
         "searches": [
             {
                 "roles": ["desarrollador backend"],
@@ -414,3 +415,44 @@ def test_example_template_loads_with_desired_seniority() -> None:
     criteria = find_criteria(EXAMPLE_TEMPLATE)
 
     assert criteria.preferences.desired_seniority.value == "mid"
+
+
+def test_must_mention_is_required_and_read(
+    tmp_path: Path, document: dict[str, Any]
+) -> None:
+    criteria = find_criteria(write_document(tmp_path / "c.yaml", document))
+    assert criteria.must_mention == ("IA", "machine learning")
+
+    del document["must_mention"]
+    error = load_error(write_document(tmp_path / "missing.yaml", document))
+    assert error.reason == "content_invalid"
+    assert error.field == "must_mention"
+
+
+def test_must_mention_empty_list_is_valid(
+    tmp_path: Path, document: dict[str, Any]
+) -> None:
+    document["must_mention"] = []
+
+    criteria = find_criteria(write_document(tmp_path / "c.yaml", document))
+
+    assert criteria.must_mention == ()
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["IA", [1, 2], ["IA", {"a": "b"}], None],
+    ids=["text", "numbers", "mapping_item", "null"],
+)
+def test_must_mention_wrong_type_names_field_without_values(
+    tmp_path: Path, document: dict[str, Any], value: Any
+) -> None:
+    document["must_mention"] = value
+
+    error = load_error(write_document(tmp_path / "c.yaml", document))
+
+    assert error.reason == "content_invalid"
+    assert error.field.startswith("must_mention")
+    assert "machine learning" not in str(error)
+    if isinstance(value, str):
+        assert f"'{value}'" not in str(error)

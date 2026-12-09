@@ -113,6 +113,7 @@ def criteria(exclusions: Callable[..., Exclusions]) -> Callable[..., Criteria]:
                 company_trust_signals=TRUST_SIGNALS,
             ),
             "accepted_languages": ("español", "inglés", "alemán"),
+            "must_mention": (),
         }
         fields.update(changes)
         return Criteria(**fields)

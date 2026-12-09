@@ -485,3 +485,80 @@ def test_exclude_card_without_clear_rules_keeps_everything(
     )
     for title in ("Prácticas", "Desarrollador Python", "Intern"):
         assert exclude_card(offer(title=title), rules) == KEPT
+
+
+MUST_MENTION = ("IA", "machine learning")
+
+
+def test_must_mention_discards_offer_without_terms(
+    offer: OfferFactory, criteria: CriteriaFactory
+) -> None:
+    result = exclude_offer(
+        offer(title="Desarrollador backend", description="APIs HTTP en Python."),
+        criteria(must_mention=MUST_MENTION),
+    )
+    assert result == discarded("must_mention")
+
+
+@pytest.mark.parametrize(
+    ("title", "description"),
+    [
+        ("Ingeniero de IA", "APIs HTTP en Python."),
+        ("Desarrollador backend", "Trabajarás con machine learning en producción."),
+        ("Desarrollador backend", "Experiencia en ia generativa."),
+    ],
+    ids=["title", "description", "case_insensitive"],
+)
+def test_must_mention_keeps_offer_with_term_in_title_or_description(
+    offer: OfferFactory, criteria: CriteriaFactory, title: str, description: str
+) -> None:
+    result = exclude_offer(
+        offer(title=title, description=description),
+        criteria(must_mention=MUST_MENTION),
+    )
+    assert result == KEPT
+
+
+@pytest.mark.parametrize(
+    ("title", "description"),
+    [
+        ("Desarrollador backend", "Trabajo en ÁREA de la logística."),
+        ("Desarrollador IAM", "Gestión de identidades."),
+    ],
+    ids=["inside_description_word", "inside_title_word"],
+)
+def test_must_mention_requires_whole_word(
+    offer: OfferFactory, criteria: CriteriaFactory, title: str, description: str
+) -> None:
+    result = exclude_offer(
+        offer(title=title, description=description),
+        criteria(must_mention=("IA",)),
+    )
+    assert result == discarded("must_mention")
+
+
+@pytest.mark.parametrize(
+    ("terms", "description"),
+    [
+        ((), "APIs HTTP en Python."),
+        (MUST_MENTION, None),
+        (MUST_MENTION, ""),
+    ],
+    ids=["empty_list", "no_description", "empty_description"],
+)
+def test_must_mention_does_not_discard_when_empty_or_without_description(
+    offer: OfferFactory,
+    criteria: CriteriaFactory,
+    terms: tuple[str, ...],
+    description: str | None,
+) -> None:
+    result = exclude_offer(offer(description=description), criteria(must_mention=terms))
+    assert result == KEPT
+
+
+@pytest.mark.parametrize("term", ["", "   "])
+def test_must_mention_blank_term_matches_nothing(
+    offer: OfferFactory, criteria: CriteriaFactory, term: str
+) -> None:
+    result = exclude_offer(offer(), criteria(must_mention=(term,)))
+    assert result == discarded("must_mention")

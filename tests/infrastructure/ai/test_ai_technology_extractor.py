@@ -104,6 +104,9 @@ def test_extraction_goes_to_groq_with_configured_model(
         '["a"]',
         '[{"skill": "a", "coverage": "mucho"}]',
         '[{"skill": 3, "coverage": "full"}]',
+        '[{"skill": "a", "coverage": "full", "required": "no"}]',
+        '[{"skill": "a", "coverage": "full", "required": null}]',
+        '[{"skill": "a", "coverage": "full", "required": 1}]',
         None,
     ],
 )
@@ -240,3 +243,53 @@ def test_unknown_coverage_invalidates_whole_response() -> None:
 
     assert str(error.value) == "No se pudieron extraer las tecnologías de las ofertas."
     assert error.value.__cause__ is None
+
+
+def test_parse_reads_required() -> None:
+    entries = [
+        {"skill": "Python", "coverage": "full", "required": True},
+        {"skill": "Kubernetes", "coverage": "none", "required": False},
+        {"skill": "Docker", "coverage": "partial"},
+    ]
+
+    result = extract(FakePost(json.dumps(entries)))
+
+    assert result == (
+        SkillCoverage("Python", Coverage.FULL, True),
+        SkillCoverage("Kubernetes", Coverage.NONE, False),
+        SkillCoverage("Docker", Coverage.PARTIAL, True),
+    )
+
+
+def test_normalization_keeps_required() -> None:
+    entries = [
+        {"skill": "  Go ", "coverage": "none", "required": False},
+        {"skill": "go", "coverage": "full", "required": True},
+    ]
+
+    assert extract(FakePost(json.dumps(entries))) == (
+        SkillCoverage("Go", Coverage.NONE, False),
+    )
+
+
+def test_non_boolean_required_invalidates_whole_response() -> None:
+    mixed = [
+        {"skill": "Python", "coverage": "full", "required": True},
+        {"skill": "Docker", "coverage": "full", "required": "false"},
+    ]
+
+    with pytest.raises(TechnologyExtractionError) as error:
+        extract(FakePost(json.dumps(mixed)))
+
+    assert error.value.__cause__ is None
+
+
+def test_prompt_asks_for_required_and_optional_markers() -> None:
+    post = FakePost(json.dumps(judged("Python")))
+
+    extractor_with(post).extract(TITLE, DESCRIPTION, STACK)
+
+    system = json.loads(post.calls[0][2])["messages"][0]["content"]
+    assert '"required"' in system
+    for marker in ("se valorará", "deseable", "plus"):
+        assert marker in system
