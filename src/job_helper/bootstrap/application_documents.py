@@ -18,6 +18,7 @@ from job_helper.application.placeholder_values import PlaceholderValueError
 from job_helper.domain.application_text import EMAIL_MARKER, PHONE_MARKER
 from job_helper.domain.cataloged_offer import CatalogedOffer
 from job_helper.domain.errors import DomainError
+from job_helper.domain.fit_offers import select_fit_offers
 from job_helper.domain.voice_example import DocumentKind
 from job_helper.infrastructure.ai.groq_application_writer import (
     GroqApplicationWriter,
@@ -34,6 +35,10 @@ from job_helper.infrastructure.documents.docx_application_files import (
     DocxApplicationFiles,
 )
 from job_helper.infrastructure.documents.docx_cv_source import DocxCvSource
+from job_helper.infrastructure.storage.criteria_file import (
+    CriteriaFileError,
+    FileCriteriaSource,
+)
 from job_helper.infrastructure.storage.profile_file import (
     FileProfileSource,
     ProfileFileError,
@@ -49,6 +54,7 @@ EMAIL_VAR = "CV_EMAIL"
 PHONE_VAR = "CV_PHONE"
 CV_FILE = "cv.docx"
 PROFILE_FILE = "profile.md"
+CRITERIA_FILE = "criteria.yaml"
 
 GENERIC_MESSAGE = "No se pudo completar la operación con el CV y la carta."
 _KNOWN_ERRORS = (
@@ -60,6 +66,7 @@ _KNOWN_ERRORS = (
     CvSourceError,
     PlaceholderValueError,
     ProfileFileError,
+    CriteriaFileError,
     AiConfigError,
 )
 
@@ -120,10 +127,18 @@ def build_prepare_application_service(
     )
 
 
-def list_catalog_offers(*, data_dir: Path) -> tuple[CatalogedOffer, ...]:
-    """Ofertas del catálogo local, para elegir una en el notebook."""
+def list_catalog_offers(
+    *, environ: Mapping[str, str], data_dir: Path
+) -> tuple[CatalogedOffer, ...]:
+    """Ofertas del catálogo con `total` en el umbral de encaje o por encima.
+
+    El umbral es `limits.fit_threshold` de `criteria.yaml`.
+    """
     try:
-        return SqliteOfferCatalog(data_dir).list_offers()
+        offers = SqliteOfferCatalog(data_dir).list_offers()
+        criteria_path = _personal_dir(environ, data_dir.parent) / CRITERIA_FILE
+        criteria = FileCriteriaSource(criteria_path).read()
+        return select_fit_offers(offers, criteria.limits.fit_threshold)
     except _KNOWN_ERRORS as error:
         raise PrepareApplicationError(str(error)) from None
     except Exception:

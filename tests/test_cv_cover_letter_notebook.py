@@ -64,3 +64,42 @@ def test_notebook_has_no_personal_values_or_urls() -> None:
     assert "http://" not in text
     assert "https://" not in text
     assert "@" not in text.replace("{EMAIL}", "")
+
+
+def catalog_cell_source() -> str:
+    cells = [
+        "".join(c["source"])
+        for c in code_cells()
+        if "list_catalog_offers(" in "".join(c["source"])
+    ]
+    assert len(cells) == 1
+    return cells[0]
+
+
+def test_catalog_cell_passes_environ_and_does_not_resort() -> None:
+    source = catalog_cell_source()
+    call = next(
+        node
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "list_catalog_offers"
+    )
+    keywords = {k.arg: ast.unparse(k.value) for k in call.keywords}
+    assert keywords["environ"] == "os.environ"
+    assert "data_dir" in keywords
+    assert "sorted(" not in source
+
+
+def test_catalog_cell_warns_when_no_offer_reaches_threshold() -> None:
+    source = catalog_cell_source()
+    tree = ast.parse(source)
+    warned = False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.If) and ast.unparse(node.test) == "not offers":
+            text = ast.unparse(node)
+            warned = "umbral" in text and "print(" in text
+    assert warned
+    assert not any(
+        ch.isdigit() for ch in source.split("if not offers:")[1].split("\n")[1]
+    )

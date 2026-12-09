@@ -1,5 +1,6 @@
 """Montaje del CV y la carta: marcadores del entorno, carpeta personal y errores."""
 
+import dataclasses
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,7 @@ from job_helper.domain.scoring import Subscores
 from job_helper.domain.voice_example import DocumentKind
 from job_helper.infrastructure.storage.sqlite_offer_catalog import SqliteOfferCatalog
 
+CRITERIA_EXAMPLE = Path(__file__).resolve().parent.parent / "criteria.example.yaml"
 EMAIL, PHONE = "ana@example.test", "600111222"
 API_KEY = "clave-ficticia-no-filtrar"
 CV = ("Ana Pérez", "{EMAIL} · {TELEFONO}", "Python desde 2020")
@@ -224,8 +226,80 @@ def test_record_errors_are_safe_when_files_are_missing(tmp_path: Path) -> None:
     assert error.value.__cause__ is None
 
 
-def test_list_catalog_offers_reads_the_local_catalog(tmp_path: Path) -> None:
-    data_dir, _, _ = project(tmp_path)
+def fit_offer(external_id: str, total: int) -> CatalogedOffer:
+    return dataclasses.replace(offer(), external_id=external_id, total=total)
 
-    assert [o.external_id for o in list_catalog_offers(data_dir=data_dir)] == ["o1"]
-    assert list_catalog_offers(data_dir=tmp_path / "vacio") == ()
+
+def catalog_with_criteria(tmp_path: Path, threshold: int = 70) -> Path:
+    data_dir, personal = tmp_path / "data", tmp_path / "privado"
+    personal.mkdir()
+    catalog = SqliteOfferCatalog(data_dir)
+    for external_id, total in (("low", 69), ("equal", 70), ("high", 90), ("mid", 80)):
+        catalog.save(fit_offer(external_id, total))
+    write_criteria(personal, threshold)
+    return data_dir
+
+
+def write_criteria(personal: Path, threshold: int) -> None:
+    text = CRITERIA_EXAMPLE.read_text(encoding="utf-8")
+    text = text.replace("fit_threshold: 70", f"fit_threshold: {threshold}")
+    (personal / "criteria.yaml").write_text(text, encoding="utf-8")
+
+
+def listed(env: dict[str, str], data_dir: Path) -> list[str]:
+    return [o.external_id for o in list_catalog_offers(environ=env, data_dir=data_dir)]
+
+
+def test_list_catalog_offers_keeps_only_fit_offers(tmp_path: Path) -> None:
+    data_dir = catalog_with_criteria(tmp_path)
+
+    assert listed(environ(), data_dir) == ["high", "mid", "equal"]
+
+
+def test_list_catalog_offers_returns_empty_below_threshold(tmp_path: Path) -> None:
+    data_dir = catalog_with_criteria(tmp_path, threshold=95)
+
+    assert list_catalog_offers(environ=environ(), data_dir=data_dir) == ()
+
+
+def test_list_catalog_offers_follows_the_criteria_threshold(tmp_path: Path) -> None:
+    data_dir = catalog_with_criteria(tmp_path, threshold=70)
+    assert listed(environ(), data_dir) == ["high", "mid", "equal"]
+
+    write_criteria(tmp_path / "privado", 85)
+
+    assert listed(environ(), data_dir) == ["high"]
+
+
+def test_list_catalog_offers_without_catalog_returns_empty(tmp_path: Path) -> None:
+    (tmp_path / "privado").mkdir()
+    write_criteria(tmp_path / "privado", 70)
+
+    assert list_catalog_offers(environ=environ(), data_dir=tmp_path / "vacio") == ()
+
+
+def test_list_catalog_offers_wraps_missing_criteria(tmp_path: Path) -> None:
+    data_dir = catalog_with_criteria(tmp_path)
+    (tmp_path / "privado" / "criteria.yaml").unlink()
+
+    with pytest.raises(PrepareApplicationError) as error:
+        list_catalog_offers(environ=environ(), data_dir=data_dir)
+
+    assert "criteria.yaml" in error.value.message
+    assert error.value.message != module.GENERIC_MESSAGE
+    assert error.value.__cause__ is None
+
+
+def test_list_catalog_offers_wraps_criteria_errors(tmp_path: Path) -> None:
+    data_dir = catalog_with_criteria(tmp_path)
+    secret = "valor-personal-no-filtrar"
+    (tmp_path / "privado" / "criteria.yaml").write_text(
+        f"limits:\n  fit_threshold: {secret}\n", encoding="utf-8"
+    )
+
+    with pytest.raises(PrepareApplicationError) as error:
+        list_catalog_offers(environ=environ(), data_dir=data_dir)
+
+    assert error.value.message != module.GENERIC_MESSAGE
+    assert secret not in error.value.message
+    assert error.value.__cause__ is None
