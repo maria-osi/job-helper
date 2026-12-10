@@ -19,7 +19,7 @@ Fecha: 2026-12-04. Actualizado: 2026-12-10 (el puerto de depuración de Chrome s
 | Cuenta de LinkedIn | LinkedIn | Un patrón de uso sospechoso puede limitarla o cerrarla |
 | Nombre y cargo de personas reclutadoras | Memoria del proceso, solo durante la ejecución | Son datos de terceros |
 
-Fuente: docs/CONSTITUTION.md; README.md; .gitignore; entrevista (2026-12-04), issues #11 a #13, #16 y #36
+Fuente: docs/CONSTITUTION.md; docs/USAGE.md; .gitignore; entrevista (2026-12-04), issues #11 a #13, #16 y #36
 
 ## Actores
 
@@ -34,7 +34,7 @@ Fuente: docs/CONSTITUTION.md; README.md; .gitignore; entrevista (2026-12-04), is
 | Otro proceso o persona con acceso a la máquina | Lectura de ficheros locales | Robar sesión, claves o datos |
 | Dependencias de terceros | Se ejecutan en el proceso | Un paquete comprometido leería datos y claves |
 
-Fuente: README.md; entrevista (2026-12-04), issues #11 a #13 y #16
+Fuente: docs/USAGE.md; entrevista (2026-12-04), issues #11 a #13 y #16
 
 ## Amenazas y mitigaciones
 
@@ -50,7 +50,7 @@ Fuente: README.md; entrevista (2026-12-04), issues #11 a #13 y #16
 | T-08 | Fuga o uso indebido del token de Notion: el token o el contenido de una respuesta aparece en un error, un log, el plist o la salida, o alguien con el token crea filas en la base | `NOTION_API_TOKEN`, ID del data source, filas de Notion | El token va solo en `.env` y se lee con `uv run --env-file .env`: no entra en el plist de `launchd`, en los errores ni en la salida. Los errores técnicos de la publicación y de la programación tienen mensaje fijo y no encadenan la causa; la salida y los logs de `data/` llevan recuentos y, si falla, un mensaje fijo; los errores de lectura de `criteria.yaml` y `profile.md` nombran la ruta de esos ficheros, no datos de ofertas; un error no capturado fuera de `publish_offers` (por ejemplo de `uv`) iría con su traza a `data/publish-offers.err.log`, que puede incluir rutas pero no el token ni datos de oferta. La URL base de Notion es una constante del código, sin redirecciones y con tiempo máximo de espera; el adaptador solo lee el esquema, consulta por URL y crea páginas, sin editar ni borrar. Se recomienda dar a la integración solo las capacidades de leer e insertar contenido |
 | T-09 | Ejecución desatendida con `launchd`: dos ejecuciones simultáneas pueden duplicar filas, un fallo pasa sin que nadie lo vea o el plist se altera para lanzar otro comando | Filas de Notion, plist, logs | La programación lanza una sola ejecución a las 10:30; `job-helper-schedule-offers` no ejecuta `launchctl` y no sobrescribe un plist existente sin `--force`. Los logs `data/publish-offers.out.log` y `data/publish-offers.err.log` registran recuentos y, si falla, un mensaje fijo (detalle en T-08), para que la persona los revise. La persona no debe lanzar la publicación a mano mientras corre otra. Un plist en `~/Library/LaunchAgents/` lo puede cambiar quien tenga acceso a la cuenta del usuario, y esto queda fuera del proyecto |
 
-Fuente: README.md; pyproject.toml; entrevista (2026-12-04), issues #11 a #13 y #16
+Fuente: docs/USAGE.md; pyproject.toml; entrevista (2026-12-04), issues #11 a #13 y #16
 
 > **Hueco:** T-07 no tiene una mitigación activa de revisión de dependencias (auditoría, fijado por hash). Queda como práctica por definir.
 
@@ -62,7 +62,7 @@ Fuente: README.md; pyproject.toml; entrevista (2026-12-04), issues #11 a #13 y #
 - El modelo puede dar una frase equivocada o inventada; el código fija qué ofertas salen y descarta frases de IDs no mostrados, pero no comprueba que el texto sea cierto.
 - El cifrado del disco y el acceso físico a la máquina quedan fuera del proyecto.
 
-Fuente: README.md, sección «Límites»; entrevista (2026-12-04)
+Fuente: docs/USAGE.md, sección «Límites»; entrevista (2026-12-04)
 
 > **Hueco:** la aceptación de estos riesgos residuales está pendiente de que la persona responsable la confirme.
 

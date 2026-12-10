@@ -7,7 +7,8 @@ Objetivo, alcance y principios: [docs/CONSTITUTION.md](docs/CONSTITUTION.md).
 
 ## Documentos
 
-- [README.md](README.md): qué es el proyecto, cómo ponerlo en marcha, cómo se leen el perfil y los criterios, la lista diaria con su memoria semántica, el chat de ofertas con Groq, el CV y la carta de una oferta, las ofertas del Excel publicadas en Notion con su programación en `launchd`, el borrado manual y sus límites.
+- [README.md](README.md): presentación, requisitos, arranque, solución de fallos y mapa de documentación.
+- [docs/USAGE.md](docs/USAGE.md): cómo se leen el perfil y los criterios, la lista diaria con su memoria semántica, el chat de ofertas con Groq, el CV y la carta de una oferta, las ofertas del Excel publicadas en Notion con su programación en `launchd`, el borrado manual y sus límites.
 - [docs/CONSTITUTION.md](docs/CONSTITUTION.md): para qué sirve el proyecto, qué entra y qué no, qué reglas no se negocian y cómo se tratan los datos personales.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): dónde va cada pieza de código, qué capa puede importar a cuál y cómo se nombran las cosas.
 
@@ -18,11 +19,11 @@ Objetivo, alcance y principios: [docs/CONSTITUTION.md](docs/CONSTITUTION.md).
 - Lint: `uv run ruff check`
 - Formato: `uv run ruff format --check`
 - Fronteras entre capas: `uv run lint-imports`
-- Memoria semántica: Qdrant en `127.0.0.1:6334` con el volumen `data/mem0-qdrant`, Ollama en marcha con `qwen3-embedding:0.6b` y las variables `AI_API_KEY` y `AI_CHAT_MODEL` de `.env` (README, «Lista diaria y memoria»).
-- Chat de ofertas: Groq con `AI_API_KEY` y `AI_CHAT_MODEL` de `.env` (README, «Chat de ofertas»).
-- Publicar el Excel en Notion: `uv run --env-file .env job-helper-publish-offers`. Necesita el Excel de `OFFERS_XLSX_PATH`, `NOTION_API_TOKEN`, `NOTION_SHORTLIST_DATA_SOURCE_ID`, `AI_API_KEY` y `AI_CHAT_MODEL` de `.env` (y `NOTION_PUBLISH_TIMEOUT_SECONDS`, opcional), `profile.md`, `criteria.yaml` y la propiedad de texto «Nota» en la base; no necesita Qdrant, Ollama, Chrome ni LinkedIn (README, «Ofertas del Excel y Notion»).
-- Programar la publicación: `uv run job-helper-schedule-offers` genera el plist de `launchd` (`--force`, `--output-dir`) y no ejecuta `launchctl`; la persona lo carga con los comandos que muestra (README, «Ofertas del Excel y Notion»).
-- CV y carta de una oferta: `notebooks/cv_cover_letter.ipynb`. Necesita `master_cv.md`, `cv_template.tex`, `cover_letter_template.tex` y `profile.md` en `PERSONAL_DATA_DIR`, el catálogo local y `AI_API_KEY`, `AI_CHAT_MODEL`, `CV_EMAIL` y `CV_PHONE` de `.env`; escribe `cv.tex` y `cover_letter.tex` (y los borradores `*.draft.tex`) en `output/<external_id>/`, en inglés, para pegarlos en Overleaf; no necesita Qdrant, Ollama, Chrome ni LinkedIn (README, «CV y carta de una oferta»).
+- Memoria semántica: Qdrant en `127.0.0.1:6334` con el volumen `data/mem0-qdrant`, Ollama en marcha con `qwen3-embedding:0.6b` y las variables `AI_API_KEY` y `AI_CHAT_MODEL` de `.env` (`docs/USAGE.md`, «Lista diaria y memoria»).
+- Chat de ofertas: Groq con `AI_API_KEY` y `AI_CHAT_MODEL` de `.env` (`docs/USAGE.md`, «Chat de ofertas»).
+- Publicar el Excel en Notion: `uv run --env-file .env job-helper-publish-offers`. Necesita el Excel de `OFFERS_XLSX_PATH`, `NOTION_API_TOKEN`, `NOTION_SHORTLIST_DATA_SOURCE_ID`, `AI_API_KEY` y `AI_CHAT_MODEL` de `.env` (y `NOTION_PUBLISH_TIMEOUT_SECONDS`, opcional), `profile.md`, `criteria.yaml` y la propiedad de texto «Nota» en la base; no necesita Qdrant, Ollama, Chrome ni LinkedIn (`docs/USAGE.md`, «Ofertas del Excel y Notion»).
+- Programar la publicación: `uv run job-helper-schedule-offers` genera el plist de `launchd` (`--force`, `--output-dir`) y no ejecuta `launchctl`; la persona lo carga con los comandos que muestra (`docs/USAGE.md`, «Ofertas del Excel y Notion»).
+- CV y carta de una oferta: `notebooks/cv_cover_letter.ipynb`. Necesita `master_cv.md`, `cv_template.tex`, `cover_letter_template.tex` y `profile.md` en `PERSONAL_DATA_DIR`, el catálogo local y `AI_API_KEY`, `AI_CHAT_MODEL`, `CV_EMAIL` y `CV_PHONE` de `.env`; escribe `cv.tex` y `cover_letter.tex` (y los borradores `*.draft.tex`) en `output/<external_id>/`, en inglés, para pegarlos en Overleaf; no necesita Qdrant, Ollama, Chrome ni LinkedIn (`docs/USAGE.md`, «CV y carta de una oferta»).
 - Arranque: los notebooks `notebooks/daily_shortlist.ipynb`, `notebooks/offer_chat.ipynb` y `notebooks/cv_cover_letter.ipynb` con `uv run --env-file .env jupyter lab`.
 
 ## Cómo se trabaja
