@@ -45,8 +45,9 @@ def test_notebook_imports_and_notices() -> None:
     assert "job_helper.bootstrap" in modules
     notices = constants()
     assert "Groq" in notices["MODEL_NOTICE"]
-    assert "CV" in notices["MODEL_NOTICE"]
+    assert "CV maestro" in notices["MODEL_NOTICE"]
     assert "perfil" in notices["MODEL_NOTICE"]
+    assert "email" in notices["MODEL_NOTICE"]
     assert "local" in notices["STORAGE_NOTICE"]
     printed = "\n".join("".join(c["source"]) for c in code_cells())
     assert "print(MODEL_NOTICE)" in printed
@@ -63,7 +64,16 @@ def test_notebook_has_no_personal_values_or_urls() -> None:
     text = NOTEBOOK.read_text(encoding="utf-8")
     assert "http://" not in text
     assert "https://" not in text
-    assert "@" not in text.replace("{EMAIL}", "")
+    assert "@" not in text
+
+
+def test_notebook_names_the_new_files_and_not_docx() -> None:
+    text = NOTEBOOK.read_text(encoding="utf-8")
+    for name in ("master_cv.md", "cv_template.tex", "cover_letter_template.tex"):
+        assert name in text
+    assert "cv.tex" in text
+    assert "cover_letter.tex" in text
+    assert "docx" not in text.lower()
 
 
 def catalog_cell_source() -> str:

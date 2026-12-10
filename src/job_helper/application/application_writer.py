@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from typing import Protocol
 
+from job_helper.domain.application_document import CvContent, LetterContent
 from job_helper.domain.voice_example import VoiceExample
 
 
@@ -20,7 +21,7 @@ class WriteRequest:
     title: str
     company: str
     description: str | None
-    cv: tuple[str, ...]
+    cv_text: str
     profile_text: str
     facts: tuple[str, ...]
     claim_limit: str
@@ -31,13 +32,13 @@ class WriteRequest:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Draft:
-    cv: tuple[str, ...]
-    letter: tuple[str, ...]
+    cv: CvContent
+    letter: LetterContent
 
 
 class ApplicationWriter(Protocol):
     def write(self, request: WriteRequest) -> Draft:
-        """Redacta el CV adaptado (mismos párrafos) y la carta."""
+        """Redacta el contenido del CV adaptado y de la carta."""
         ...
 
     def review(self, draft: Draft, request: WriteRequest) -> Draft:

@@ -1,1 +1,1 @@
-"""Lectura y escritura de DOCX con `python-docx`."""
+"""Escapado, renderizado y escritura de los `.tex` de una candidatura."""

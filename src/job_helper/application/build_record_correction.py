@@ -26,11 +26,8 @@ def build_record_correction(
             (DocumentKind.COVER_LETTER, drafts.letter, final.letter),
         )
         recorded: list[DocumentKind] = []
-        for kind, draft_paragraphs, final_paragraphs in pairs:
-            draft_text = "\n".join(draft_paragraphs)
-            final_text = restore_placeholders(
-                "\n".join(final_paragraphs), placeholder_values
-            )
+        for kind, draft_text, final_source in pairs:
+            final_text = restore_placeholders(final_source, placeholder_values)
             if not has_changes(draft_text, final_text):
                 continue
             store.save(

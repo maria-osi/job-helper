@@ -2,15 +2,14 @@
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import datetime
 
 from job_helper.application.application_files import (
+    ApplicationContent,
     ApplicationFiles,
-    ApplicationTexts,
 )
 from job_helper.application.application_writer import (
     ApplicationWriter,
-    ApplicationWriterError,
-    Draft,
     WriteRequest,
 )
 from job_helper.application.correction_store import CorrectionStore
@@ -20,8 +19,8 @@ from job_helper.application.placeholder_values import check_placeholder_values
 from job_helper.application.profile_source import ProfileSource
 from job_helper.domain.application_text import (
     STYLE_RULES,
-    fill_placeholders,
     find_unsupported_figures,
+    format_letter_date,
 )
 from job_helper.domain.candidate_facts import CLAIM_LIMIT, FIXED_FACTS
 from job_helper.domain.errors import fail
@@ -44,15 +43,8 @@ class PreparedApplication:
     external_id: str
     written: bool
     """`False` si ya había documentos y no se pidió reemplazarlos."""
-    cv_without_placeholders: bool
-    """`True` si el CV base no trae ningún marcador (CB-02)."""
     unfilled_placeholders: bool = False
-    """`True` si tras rellenar queda algún marcador en el CV (CB-02)."""
-
-
-def _check_shape(draft: Draft, cv_paragraphs: int) -> None:
-    if len(draft.cv) != cv_paragraphs or not draft.letter:
-        raise ApplicationWriterError("El modelo devolvió una forma inválida.")
+    """`True` si tras rellenar queda algún marcador `%%NOMBRE%%` (CB-02)."""
 
 
 def build_prepare_application(
@@ -64,6 +56,7 @@ def build_prepare_application(
     writer: ApplicationWriter,
     files: ApplicationFiles,
     placeholder_values: Mapping[str, str],
+    clock: Callable[[], datetime],
 ) -> Callable[..., PreparedApplication]:
     def execute(external_id: str, replace: bool = False) -> PreparedApplication:
         check_placeholder_values(placeholder_values)
@@ -73,21 +66,14 @@ def build_prepare_application(
         if offer is None:
             fail("offer", "not_found")
         if files.exists(external_id) and not replace:
-            return PreparedApplication(
-                external_id=external_id, written=False, cv_without_placeholders=False
-            )
+            return PreparedApplication(external_id=external_id, written=False)
         cv = cv_source.read()
-        without_markers = not any(
-            marker in paragraph
-            for paragraph in (*cv.paragraphs, *cv.extra_paragraphs)
-            for marker in placeholder_values
-        )
         profile_text = extract_matter_text(profile.read(), PROFILE_HEADINGS)
         request = WriteRequest(
             title=offer.title,
             company=offer.company,
             description=offer.description,
-            cv=cv.paragraphs,
+            cv_text=cv.text,
             profile_text=profile_text,
             facts=FIXED_FACTS,
             claim_limit=CLAIM_LIMIT,
@@ -95,27 +81,23 @@ def build_prepare_application(
             cv_examples=store.recent(DocumentKind.CV, VOICE_EXAMPLES),
             letter_examples=store.recent(DocumentKind.COVER_LETTER, VOICE_EXAMPLES),
         )
-        draft = writer.write(request)
-        _check_shape(draft, len(cv.paragraphs))
-        reviewed = writer.review(draft, request)
-        _check_shape(reviewed, len(cv.paragraphs))
-        sources = (*cv.paragraphs, profile_text)
-        text = "\n".join((*reviewed.cv, *reviewed.letter))
+        reviewed = writer.review(writer.write(request), request)
+        sources = (cv.text, profile_text, *FIXED_FACTS)
+        text = "\n".join((*reviewed.cv.texts(), *reviewed.letter.texts()))
         if find_unsupported_figures(text, sources):
             fail("application", "figures_unsupported")
-        drafts = ApplicationTexts(cv=reviewed.cv, letter=reviewed.letter)
-        final = ApplicationTexts(
-            cv=tuple(fill_placeholders(p, placeholder_values) for p in reviewed.cv),
-            letter=tuple(
-                fill_placeholders(p, placeholder_values) for p in reviewed.letter
+        unfilled = files.write(
+            external_id,
+            ApplicationContent(
+                cv=reviewed.cv,
+                letter=reviewed.letter,
+                company_name=offer.company,
+                job_title=offer.title,
+                date_text=format_letter_date(clock().date()),
             ),
         )
-        unfilled = bool(files.write(external_id, final, drafts))
         return PreparedApplication(
-            external_id=external_id,
-            written=True,
-            cv_without_placeholders=without_markers,
-            unfilled_placeholders=unfilled,
+            external_id=external_id, written=True, unfilled_placeholders=bool(unfilled)
         )
 
     return execute

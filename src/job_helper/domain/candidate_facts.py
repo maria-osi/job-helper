@@ -1,16 +1,16 @@
 """Hechos fijados de la persona y límite de lo que se puede afirmar."""
 
 FIXED_FACTS: tuple[str, ...] = (
-    "Servantrip: 2015–2018, como en el CV.",
-    "rag-neoland y delivery-workflow son colaboración en equipo; no se atribuye "
-    "su autoría a la persona.",
-    "Python: nivel básico.",
-    "CS50P: sin certificado.",
-    "Neoland AI Engineering: con certificado.",
+    "Servantrip: 2015–2018, as in the master CV.",
+    "rag-neoland and delivery-workflow are team collaborations; their authorship "
+    "is not attributed to the person.",
+    "Python: basic level.",
+    "CS50P: no certificate.",
+    "Neoland AI Engineering: with certificate.",
 )
 
 CLAIM_LIMIT = (
-    "No afirmes nada fuera de estos hechos, de las fuentes (el CV y el perfil) "
-    "y de la oferta. Los datos de la empresa salen solo de la oferta; si la "
-    "oferta no da un dato, no lo menciones ni lo inventes."
+    "Claim nothing beyond these facts, the sources (the master CV and the "
+    "profile) and the offer. Company details come only from the offer; if the "
+    "offer gives no detail, do not mention it or invent it."
 )

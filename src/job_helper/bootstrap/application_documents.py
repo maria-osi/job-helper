@@ -15,7 +15,6 @@ from job_helper.application.correction_store import CorrectionStoreError
 from job_helper.application.cv_source import CvSourceError
 from job_helper.application.offer_catalog import OfferCatalogError
 from job_helper.application.placeholder_values import PlaceholderValueError
-from job_helper.domain.application_text import EMAIL_MARKER, PHONE_MARKER
 from job_helper.domain.cataloged_offer import CatalogedOffer
 from job_helper.domain.errors import DomainError
 from job_helper.domain.fit_offers import select_fit_offers
@@ -31,13 +30,17 @@ from job_helper.infrastructure.ai.settings import (
     validate_groq_settings,
 )
 from job_helper.infrastructure.browser.pause import pause
-from job_helper.infrastructure.documents.docx_application_files import (
-    DocxApplicationFiles,
+from job_helper.infrastructure.documents.latex_application_files import (
+    LatexApplicationFiles,
+    contact_values,
 )
-from job_helper.infrastructure.documents.docx_cv_source import DocxCvSource
 from job_helper.infrastructure.storage.criteria_file import (
     CriteriaFileError,
     FileCriteriaSource,
+)
+from job_helper.infrastructure.storage.master_cv_file import (
+    MASTER_CV_FILE,
+    MasterCvFile,
 )
 from job_helper.infrastructure.storage.profile_file import (
     FileProfileSource,
@@ -52,7 +55,8 @@ from job_helper.infrastructure.storage.voice_corrections_file import (
 PERSONAL_DATA_DIR_VAR = "PERSONAL_DATA_DIR"
 EMAIL_VAR = "CV_EMAIL"
 PHONE_VAR = "CV_PHONE"
-CV_FILE = "cv.docx"
+CV_TEMPLATE_FILE = "cv_template.tex"
+COVER_LETTER_TEMPLATE_FILE = "cover_letter_template.tex"
 PROFILE_FILE = "profile.md"
 CRITERIA_FILE = "criteria.yaml"
 
@@ -88,18 +92,23 @@ def _personal_dir(environ: Mapping[str, str], root: Path) -> Path:
 
 
 def _placeholder_values(environ: Mapping[str, str]) -> dict[str, str]:
-    """Valores de los marcadores; los mismos para el caso de uso y los DOCX."""
-    return {
-        EMAIL_MARKER: environ.get(EMAIL_VAR, "").strip(),
-        PHONE_MARKER: environ.get(PHONE_VAR, "").strip(),
-    }
+    """Valores de los marcadores de contacto, ya escapados para LaTeX.
+
+    Los mismos para el caso de uso y los `.tex`. `CONTACT_MARKER` va primero.
+    """
+    return contact_values(
+        environ.get(EMAIL_VAR, "").strip(), environ.get(PHONE_VAR, "").strip()
+    )
 
 
 def _files(
     environ: Mapping[str, str], personal: Path, output_dir: Path
-) -> DocxApplicationFiles:
-    return DocxApplicationFiles(
-        output_dir, personal / CV_FILE, _placeholder_values(environ)
+) -> LatexApplicationFiles:
+    return LatexApplicationFiles(
+        output_dir,
+        personal / CV_TEMPLATE_FILE,
+        personal / COVER_LETTER_TEMPLATE_FILE,
+        _placeholder_values(environ),
     )
 
 
@@ -119,11 +128,12 @@ def build_prepare_application_service(
     return build_prepare_application(
         catalog=SqliteOfferCatalog(data_dir),
         profile=FileProfileSource(personal / PROFILE_FILE),
-        cv_source=DocxCvSource(personal / CV_FILE),
+        cv_source=MasterCvFile(personal / MASTER_CV_FILE),
         store=VoiceCorrectionsFile(personal / DEFAULT_CORRECTIONS_FILE),
         writer=GroqApplicationWriter(GroqClient(ai, pause)),
         files=_files(environ, personal, output_dir),
         placeholder_values=_placeholder_values(environ),
+        clock=_utc_now,
     )
 
 
@@ -173,7 +183,7 @@ def record_correction(
     output_dir: Path,
     external_id: str,
 ) -> tuple[DocumentKind, ...]:
-    """Registra las correcciones del DOCX editado. No llama al modelo."""
+    """Registra las correcciones de los `.tex` editados. No llama al modelo."""
     try:
         personal = _personal_dir(environ, data_dir.parent)
         execute = build_record_correction(
