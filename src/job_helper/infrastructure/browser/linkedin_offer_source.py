@@ -81,12 +81,14 @@ class LinkedInOfferSource:
 
     def _open_search(self, target: SearchTarget) -> tuple[JobOffer, ...]:
         self._page.goto(target.url)
-        self._brake.observe(self._page.url, self._page.title())
+        self._brake.observe(self._page.url, self._page.title(), self._page.frame_urls())
         if target.keywords:
             self._page.clear_search()
             self._type_keywords(target.keywords)
             self._page.submit_search()
-            self._brake.observe(self._page.url, self._page.title())
+            self._brake.observe(
+                self._page.url, self._page.title(), self._page.frame_urls()
+            )
         self._scroll_page()
         return extract_cards(self._page.content())
 
@@ -104,7 +106,7 @@ class LinkedInOfferSource:
 
     def _open_detail(self, card: JobOffer) -> JobOffer:
         self._page.goto(card.url)
-        self._brake.observe(self._page.url, self._page.title())
+        self._brake.observe(self._page.url, self._page.title(), self._page.frame_urls())
         self._scroll_page()
         detail = extract_offer_detail(self._page.content())
         self._wait(self._pacer.reading_time(detail.description or ""))

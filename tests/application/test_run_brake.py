@@ -163,3 +163,43 @@ def test_write_errors_propagate() -> None:
     brake.start(LIMITS)
     with pytest.raises(OSError, match="registro"):
         brake.finish(RunResult.COMPLETED)
+
+
+CHALLENGE_FRAME = "https://www.linkedin.com/checkpoint/challenge/secret-session-id-77"
+
+
+def test_challenge_frame_brakes() -> None:
+    brake, block, log = make()
+    brake.start(LIMITS)
+
+    with pytest.raises(RiskDetectedError) as raised:
+        brake.observe(*NORMAL, frame_urls=(CHALLENGE_FRAME,))
+
+    assert raised.value.signal is RiskSignal.CAPTCHA
+    assert [signal for signal, _ in block.calls] == [RiskSignal.CAPTCHA]
+    (record,) = log.records
+    assert record.result is RunResult.BRAKED
+    assert record.signal is RiskSignal.CAPTCHA
+
+
+def test_telemetry_frame_does_not_brake() -> None:
+    brake, block, log = make()
+    brake.start(LIMITS)
+
+    brake.observe(*NORMAL, frame_urls=("https://li.protechts.net/a",))
+
+    assert block.calls == []
+    assert log.records == []
+
+
+def test_frame_urls_not_persisted() -> None:
+    brake, block, log = make()
+    brake.start(LIMITS)
+
+    with pytest.raises(RiskDetectedError) as raised:
+        brake.observe(*NORMAL, frame_urls=(CHALLENGE_FRAME,))
+
+    persisted = repr(log.records) + repr(block.calls) + str(raised.value)
+    assert "secret-session-id" not in persisted
+    assert "challenge" not in persisted
+    assert "checkpoint" not in persisted

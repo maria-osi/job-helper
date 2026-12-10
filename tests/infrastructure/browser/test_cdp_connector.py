@@ -5,6 +5,7 @@ import traceback
 from typing import Any
 
 import pytest
+from playwright.sync_api import Error as PlaywrightError
 
 from job_helper.infrastructure.browser import cdp_connector
 from job_helper.infrastructure.browser.cdp_connector import PlaywrightCdpConnector
@@ -313,3 +314,99 @@ def test_submit_search_error_hides_keywords(stage: str, kind: type[Exception]) -
         adapter(raw).submit_search()
 
     assert_search_failed_without_leak(raised.value)
+
+
+class FakeFrameElement:
+    def __init__(self, visible: bool | Exception) -> None:
+        self.visible = visible
+
+    def is_visible(self) -> bool:
+        if isinstance(self.visible, Exception):
+            raise self.visible
+        return self.visible
+
+
+class FakeFrame:
+    def __init__(self, url: str, visible: bool | Exception = True) -> None:
+        self.url = url
+        self.element = FakeFrameElement(visible)
+
+    def frame_element(self) -> FakeFrameElement:
+        return self.element
+
+
+class FakeFramesPage:
+    """Doble de `Page` con marco principal y frames; sin navegar ni interactuar."""
+
+    def __init__(self, *children: FakeFrame) -> None:
+        self.main_frame = FakeFrame("https://www.linkedin.com/jobs/")
+        self.frames = [self.main_frame, *children]
+
+
+def test_frame_urls_only_visible_iframes() -> None:
+    raw = FakeFramesPage(
+        FakeFrame("https://frames.example/visible", visible=True),
+        FakeFrame("https://frames.example/hidden", visible=False),
+    )
+
+    assert adapter(raw).frame_urls() == ("https://frames.example/visible",)
+
+
+def test_frame_urls_without_iframes_is_empty() -> None:
+    assert adapter(FakeFramesPage()).frame_urls() == ()
+
+
+def test_frame_detached_while_reading_counts_as_not_visible() -> None:
+    raw = FakeFramesPage(
+        FakeFrame("https://frames.example/gone", visible=PlaywrightError("detached")),
+        FakeFrame("https://frames.example/visible"),
+    )
+
+    assert adapter(raw).frame_urls() == ("https://frames.example/visible",)
+
+
+def test_frame_urls_other_errors_propagate() -> None:
+    raw = FakeFramesPage(FakeFrame("https://frames.example/x", RuntimeError("fallo")))
+
+    with pytest.raises(RuntimeError, match="fallo"):
+        adapter(raw).frame_urls()
+
+
+class FakeBrowser:
+    def __init__(self, events: list[str]) -> None:
+        self.events = events
+
+    def close(self) -> None:
+        self.events.append("browser.close")
+
+
+class FakePlaywright:
+    def __init__(self, events: list[str]) -> None:
+        self.events = events
+
+    def stop(self) -> None:
+        self.events.append("playwright.stop")
+
+
+def test_detach_only_stops_playwright_and_keeps_chrome() -> None:
+    events: list[str] = []
+    connection = cdp_connector._PlaywrightConnection(
+        FakePlaywright(events),  # type: ignore[arg-type]
+        FakeBrowser(events),  # type: ignore[arg-type]
+    )
+
+    connection.detach()
+
+    assert events == ["playwright.stop"]
+
+
+def test_close_closes_browser_then_stops_playwright() -> None:
+    events: list[str] = []
+    connection = cdp_connector._PlaywrightConnection(
+        FakePlaywright(events),  # type: ignore[arg-type]
+        FakeBrowser(events),  # type: ignore[arg-type]
+    )
+
+    connection.close()
+
+    assert events == ["browser.close", "playwright.stop"]

@@ -38,6 +38,25 @@ class FakeSession:
         self.closed += 1
 
 
+class KeepOpenFakeSession(FakeSession):
+    def __init__(self, *, keep_open_error: Exception | None = None) -> None:
+        super().__init__()
+        self.kept = 0
+        self.keep_open_error = keep_open_error
+
+    def keep_open(self) -> None:
+        self.kept += 1
+        if self.keep_open_error is not None:
+            raise self.keep_open_error
+
+
+def raising(error: Exception) -> Any:
+    def execute() -> None:
+        raise error
+
+    return execute
+
+
 def call(tmp_path: Path, environ: Any, session: Any) -> Any:
     return list_daily_shortlist(
         environ=environ,
@@ -151,7 +170,11 @@ def test_known_errors_keep_their_message(
     use_service(monkeypatch, execute)
     with pytest.raises(DailyShortlistError) as error:
         call(tmp_path, VALID_ENV, FakeSession())
-    assert error.value.message == str(original)
+    expected = str(original)
+    if isinstance(original, RiskDetectedError):
+        expected = f"{expected} {module.RISK_RECOVERY_STEPS}"
+    assert error.value.message == expected
+    assert error.value.message.startswith(str(original))
     assert error.value.__cause__ is None
     assert error.value.__suppress_context__ is True
 
@@ -271,3 +294,117 @@ def test_event_loop_error_reaches_notebook_as_daily_shortlist_error(
 
     assert error.value.message == str(ChromeSessionError("event_loop"))
     assert session.closed == 1
+
+
+def test_risk_keeps_chrome_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_service(monkeypatch, raising(RiskDetectedError(RiskSignal.CAPTCHA)))
+    session = KeepOpenFakeSession()
+
+    with pytest.raises(DailyShortlistError):
+        call(tmp_path, VALID_ENV, session)
+
+    assert session.kept == 1
+    assert session.closed == 0
+
+
+def test_risk_without_keep_open_support_closes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_service(monkeypatch, raising(RiskDetectedError(RiskSignal.CAPTCHA)))
+    session = FakeSession()
+
+    with pytest.raises(DailyShortlistError):
+        call(tmp_path, VALID_ENV, session)
+
+    assert session.closed == 1
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    [
+        RunBlockedError(),
+        ChromeSessionError("cdp_failed"),
+        ValueError(SENSITIVE),
+        None,
+    ],
+    ids=lambda o: type(o).__name__,
+)
+def test_other_outcomes_close_chrome(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outcome: Exception | None
+) -> None:
+    if outcome is None:
+        use_service(monkeypatch, lambda: ("ok",))
+    else:
+        use_service(monkeypatch, raising(outcome))
+    session = KeepOpenFakeSession()
+
+    try:
+        call(tmp_path, VALID_ENV, session)
+    except DailyShortlistError:
+        assert outcome is not None
+
+    assert session.closed == 1
+    assert session.kept == 0
+
+
+def test_connect_failure_closes_even_with_keep_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_service(monkeypatch, lambda: ())
+
+    class Failing(KeepOpenFakeSession):
+        def connect(self) -> None:
+            raise ChromeSessionError("cdp_failed")
+
+    session = Failing()
+
+    with pytest.raises(DailyShortlistError):
+        call(tmp_path, VALID_ENV, session)
+
+    assert session.closed == 1
+    assert session.kept == 0
+
+
+def test_risk_message_has_recovery_steps(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = RiskDetectedError(RiskSignal.CAPTCHA)
+    use_service(monkeypatch, raising(original))
+
+    with pytest.raises(DailyShortlistError) as error:
+        call(tmp_path, VALID_ENV, KeepOpenFakeSession())
+
+    message = error.value.message
+    assert str(original) in message
+    assert "data/run-block" in message
+    assert "cierra Chrome" in message
+
+
+def test_other_errors_have_no_recovery_steps(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_service(monkeypatch, raising(RunBlockedError()))
+
+    with pytest.raises(DailyShortlistError) as error:
+        call(tmp_path, VALID_ENV, KeepOpenFakeSession())
+
+    assert module.RISK_RECOVERY_STEPS not in error.value.message
+
+
+def test_keep_open_failure_closes_and_keeps_original_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = RiskDetectedError(RiskSignal.CAPTCHA)
+    use_service(monkeypatch, raising(original))
+    session = KeepOpenFakeSession(keep_open_error=RuntimeError(SENSITIVE))
+
+    with pytest.raises(DailyShortlistError) as error:
+        call(tmp_path, VALID_ENV, session)
+
+    assert str(original) in error.value.message
+    assert SENSITIVE not in error.value.message
+    assert session.kept == 1
+    assert session.closed == 1
+    assert any("keep_open" in note for note in original.__notes__)

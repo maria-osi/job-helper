@@ -6,11 +6,15 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 
-from job_helper.application.browser_session import BrowserPage, BrowserSession
+from job_helper.application.browser_session import (
+    BrowserPage,
+    BrowserSession,
+    KeepOpenSession,
+)
 from job_helper.application.build_daily_shortlist import Run, build_daily_shortlist
 from job_helper.application.run_brake import RunBrake
 from job_helper.application.technology_extractor import TechnologyExtractionError
-from job_helper.domain.errors import DomainError
+from job_helper.domain.errors import DomainError, RiskDetectedError
 from job_helper.domain.human_pacer import HumanPacer
 from job_helper.domain.scoring import ScoredOffer
 from job_helper.infrastructure.ai.ai_technology_extractor import (
@@ -99,6 +103,15 @@ _KNOWN_ERRORS = (
     ChromeSessionError,
 )
 
+RISK_RECOVERY_STEPS = (
+    "Chrome se ha dejado abierto en la página de la señal. Para continuar: "
+    "1) resuelve la verificación en esa ventana; "
+    "2) cierra Chrome del todo, porque un Chrome vivo con el mismo perfil "
+    "impide lanzar el siguiente; "
+    "3) borra data/run-block; "
+    "4) vuelve a ejecutar."
+)
+
 
 class DailyShortlistError(Exception):
     """Fallo de la lista diaria; `message` es seguro para mostrar."""
@@ -106,6 +119,18 @@ class DailyShortlistError(Exception):
     def __init__(self, message: str) -> None:
         super().__init__(message)
         self.message = message
+
+
+def _keep_open_or_close(session: BrowserSession, error: BaseException) -> None:
+    """Deja Chrome abierto ante un riesgo; si no puede, lo cierra."""
+    if not isinstance(session, KeepOpenSession):
+        session.close()
+        return
+    try:
+        session.keep_open()
+    except Exception as keep_open_error:
+        error.add_note(f"keep_open() falló: {type(keep_open_error).__name__}")
+        session.close()
 
 
 def _default_session(data_dir: Path) -> BrowserSession:
@@ -133,8 +158,10 @@ def list_daily_shortlist(
 ) -> tuple[ScoredOffer, ...]:
     """Ejecuta la lista diaria para el notebook.
 
-    Valida la IA con `environ` antes de abrir Chrome y cierra la sesión
-    siempre, en un hilo propio sin bucle asyncio. Toda excepción sale como
+    Valida la IA con `environ` antes de abrir Chrome y cierra la sesión,
+    salvo ante `RiskDetectedError`: si la sesión tiene `keep_open`, deja
+    Chrome abierto y el mensaje añade los pasos de recuperación. Corre en un
+    hilo propio sin bucle asyncio. Toda excepción sale como
     `DailyShortlistError`.
     """
 
@@ -155,9 +182,15 @@ def list_daily_shortlist(
                 data_dir=data_dir,
                 ai=ai,
             )
-            return execute()
-        finally:
+            result = execute()
+        except RiskDetectedError as error:
+            _keep_open_or_close(session, error)
+            raise
+        except BaseException:
             session.close()
+            raise
+        session.close()
+        return result
 
     try:
         # Hilo propio: Playwright síncrono no admite un bucle asyncio en marcha
@@ -165,6 +198,9 @@ def list_daily_shortlist(
         with ThreadPoolExecutor(max_workers=1) as executor:
             return executor.submit(work).result()
     except _KNOWN_ERRORS as error:
-        raise DailyShortlistError(str(error)) from None
+        message = str(error)
+        if isinstance(error, RiskDetectedError):
+            message = f"{message} {RISK_RECOVERY_STEPS}"
+        raise DailyShortlistError(message) from None
     except Exception:
         raise DailyShortlistError(GENERIC_MESSAGE) from None

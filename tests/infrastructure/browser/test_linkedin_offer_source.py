@@ -96,6 +96,8 @@ class FakePage:
         self.gotos: list[str] = []
         self.typed: list[str] = []
         self.risky_after_submit = risky_after_submit
+        self.frames: tuple[str, ...] = ()
+        self.frame_reads = 0
         self._url = "about:blank"
         self._requested = ""
 
@@ -120,6 +122,10 @@ class FakePage:
             if self._requested.startswith(VIEW_BASE)
             else self.search_html
         )
+
+    def frame_urls(self) -> tuple[str, ...]:
+        self.frame_reads += 1
+        return self.frames
 
     def scroll(self, pixels: int) -> None:
         self.events.append("scroll")
@@ -585,3 +591,35 @@ def test_first_filter_is_lenient_second_filter_still_strict(
     assert rig.page.gotos[1:] == [f"{VIEW_BASE}{n}" for n in opened]
     assert result.budget.offers_opened == len(opened)
     assert [o.external_id for o in result.offers] == emitted
+
+
+def test_passes_frame_urls_to_brake(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[tuple[str, str, tuple[str, ...]]] = []
+    page = FakePage()
+    page.frames = ("https://frames.example/a",)
+    rig = make_rig(make_criteria(), page)
+    real = rig.brake.observe
+
+    def spy(url: str, title: str, frame_urls: Any = ()) -> None:
+        seen.append((url, title, tuple(frame_urls)))
+        real(url, title, frame_urls)
+
+    monkeypatch.setattr(rig.brake, "observe", spy)
+
+    rig.source.collect(make_criteria(), frozenset())
+
+    # búsqueda, tras enviarla y 3 detalles
+    assert len(seen) == 5
+    assert all(frames == page.frames for _, _, frames in seen)
+    assert page.frame_reads == 5
+
+
+def test_challenge_frame_stops_the_source() -> None:
+    page = FakePage()
+    page.frames = ("https://www.linkedin.com/checkpoint/challenge/1",)
+    rig = make_rig(make_criteria(), page)
+
+    with pytest.raises(RiskDetectedError):
+        rig.source.collect(make_criteria(), frozenset())
+
+    assert page.gotos == [build_search_targets(make_criteria())[0].url]

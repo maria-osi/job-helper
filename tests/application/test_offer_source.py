@@ -48,6 +48,9 @@ class FakePage:
     def scroll(self, pixels: int) -> None:
         self.calls.append(("scroll", pixels))
 
+    def frame_urls(self) -> tuple[str, ...]:
+        return ()
+
     def clear_search(self) -> None:
         self.calls.append(("clear_search", None))
 

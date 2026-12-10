@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from job_helper.application.browser_session import KeepOpenSession
 from job_helper.infrastructure.browser.chrome_session import (
     ChromeSession,
     ChromeSessionError,
@@ -17,6 +18,7 @@ class FakeProcess:
     def __init__(self, exit_code: int | None = None) -> None:
         self.exit_code = exit_code
         self.terminated = False
+        self.killed = False
         self.waited = False
 
     def poll(self) -> int | None:
@@ -27,6 +29,7 @@ class FakeProcess:
         self.exit_code = 0
 
     def kill(self) -> None:
+        self.killed = True
         self.exit_code = -9
 
     def wait(self, timeout: float | None = None) -> int:
@@ -82,6 +85,9 @@ class FakePage:
     def scroll(self, pixels: int) -> None:
         pass
 
+    def frame_urls(self) -> tuple[str, ...]:
+        return ()
+
     def clear_search(self) -> None:
         pass
 
@@ -99,6 +105,7 @@ class FakeConnection:
         self._cookies = [{"name": "li_at"}] if cookies is None else cookies
         self._webdriver = webdriver
         self.closed = False
+        self.detached = 0
         self.fake_page = FakePage()
 
     def cookies(self, url: str) -> list[dict[str, Any]]:
@@ -109,6 +116,9 @@ class FakeConnection:
 
     def page(self) -> FakePage:
         return self.fake_page
+
+    def detach(self) -> None:
+        self.detached += 1
 
     def close(self) -> None:
         self.closed = True
@@ -294,6 +304,71 @@ def test_close_runs_every_step_then_raises(tmp_path: Path) -> None:
 
     assert connector.connection.closed
     assert not port_file(tmp_path).exists()
+
+
+def test_keep_open_does_not_terminate(tmp_path: Path) -> None:
+    session, launcher, connector = make_session(tmp_path)
+    session.connect()
+    process = launcher.processes[0]
+
+    session.keep_open()
+    session.keep_open()
+
+    assert not process.terminated
+    assert not process.killed
+    assert connector.connection.detached == 1
+    assert not connector.connection.closed
+    assert not port_file(tmp_path).exists()
+
+
+def test_keep_open_without_session(tmp_path: Path) -> None:
+    session, launcher, connector = make_session(tmp_path)
+
+    session.keep_open()
+
+    assert launcher.processes == []
+    assert connector.connection.detached == 0
+    session.close()
+    session.keep_open()
+
+
+def test_keep_open_after_close_does_nothing(tmp_path: Path) -> None:
+    session, _, connector = make_session(tmp_path)
+    session.connect()
+    session.close()
+
+    session.keep_open()
+
+    assert connector.connection.detached == 0
+
+
+def test_page_fails_after_keep_open(tmp_path: Path) -> None:
+    session, _, _ = make_session(tmp_path)
+    session.connect()
+    session.keep_open()
+
+    with pytest.raises(RuntimeError):
+        session.page()
+
+
+def test_keep_open_removes_port_even_if_detach_fails(tmp_path: Path) -> None:
+    session, launcher, connector = make_session(tmp_path)
+    session.connect()
+
+    def fail() -> None:
+        raise RuntimeError("no suelta")
+
+    connector.connection.detach = fail  # type: ignore[method-assign]
+
+    with pytest.raises(RuntimeError, match="no suelta"):
+        session.keep_open()
+
+    assert not port_file(tmp_path).exists()
+    assert not launcher.processes[0].terminated
+
+
+def test_chrome_session_is_a_keep_open_session(tmp_path: Path) -> None:
+    assert isinstance(make_session(tmp_path)[0], KeepOpenSession)
 
 
 def test_first_login_opens_visible_chrome_without_port(tmp_path: Path) -> None:
