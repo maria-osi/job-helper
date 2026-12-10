@@ -18,6 +18,9 @@ from playwright.sync_api import (
     Playwright,
     sync_playwright,
 )
+from playwright.sync_api import (
+    Error as PlaywrightError,
+)
 
 from job_helper.infrastructure.browser.chrome_launcher import LOOPBACK
 from job_helper.infrastructure.browser.chrome_session import ChromeSessionError
@@ -66,6 +69,24 @@ class _PlaywrightPage:
     def scroll(self, pixels: int) -> None:
         self._page.mouse.wheel(0, pixels)
 
+    def frame_urls(self) -> tuple[str, ...]:
+        """URLs de los frames que están en un `<iframe>` visible.
+
+        No navega ni interactúa con ellos. Un frame que se desprende mientras
+        se lee cuenta como no visible.
+        """
+        urls: list[str] = []
+        for frame in self._page.frames:
+            if frame == self._page.main_frame:
+                continue
+            try:
+                visible = frame.frame_element().is_visible()
+            except PlaywrightError:
+                continue
+            if visible:
+                urls.append(frame.url)
+        return tuple(urls)
+
     def clear_search(self) -> None:
         with _hide_search_failure():
             self._search_box().fill("")
@@ -104,6 +125,13 @@ class _PlaywrightConnection:
         context = self._context()
         page = context.pages[0] if context.pages else context.new_page()
         return _PlaywrightPage(page)
+
+    def detach(self) -> None:
+        """Suelta Playwright sin cerrar Chrome ni su ventana.
+
+        Solo `playwright.stop()`: Chrome sigue vivo y se puede reconectar.
+        """
+        self._playwright.stop()
 
     def close(self) -> None:
         try:

@@ -1,6 +1,6 @@
 """Freno de emergencia: corta la ejecución ante una señal y deja su registro."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import datetime
 from enum import Enum, auto
 
@@ -53,10 +53,10 @@ class RunBrake:
         self._limits = limits
         self._state = _State.RUNNING
 
-    def observe(self, url: str, title: str) -> None:
+    def observe(self, url: str, title: str, frame_urls: Iterable[str] = ()) -> None:
         self._require_running()
         self._pages.append(PageVisit(url=sanitize_url(url), at=self._clock()))
-        signal = detect_risk(url, title)
+        signal = detect_risk(url, title, frame_urls)
         if signal is None:
             return
         self._state = _State.ENDED

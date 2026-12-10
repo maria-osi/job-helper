@@ -1,6 +1,6 @@
 """Puertos de la sesión de navegador y de la página que entrega."""
 
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 
 class BrowserPage(Protocol):
@@ -31,6 +31,10 @@ class BrowserPage(Protocol):
         """Desplaza la página `pixels` hacia abajo."""
         ...
 
+    def frame_urls(self) -> tuple[str, ...]:
+        """URLs de los iframes visibles de la página, sin el marco principal."""
+        ...
+
     def clear_search(self) -> None:
         """Vacía el cuadro de búsqueda."""
         ...
@@ -53,4 +57,13 @@ class BrowserSession(Protocol):
 
     def page(self) -> BrowserPage:
         """Entrega la página de la sesión conectada."""
+        ...
+
+
+@runtime_checkable
+class KeepOpenSession(BrowserSession, Protocol):
+    """Sesión que puede soltarse sin cerrar el navegador."""
+
+    def keep_open(self) -> None:
+        """Suelta la conexión y deja el navegador abierto en su página actual."""
         ...

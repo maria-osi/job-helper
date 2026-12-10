@@ -13,7 +13,10 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Protocol
 
-from job_helper.application.browser_session import BrowserPage, BrowserSession
+from job_helper.application.browser_session import (
+    BrowserPage,
+    KeepOpenSession,
+)
 from job_helper.infrastructure.browser.pause import pause
 
 LINKEDIN_URL = "https://www.linkedin.com"
@@ -82,6 +85,8 @@ class CdpConnection(Protocol):
 
     def page(self) -> BrowserPage: ...
 
+    def detach(self) -> None: ...
+
     def close(self) -> None: ...
 
 
@@ -91,7 +96,7 @@ class CdpConnector(Protocol):
     def connect(self, port: int) -> CdpConnection: ...
 
 
-class ChromeSession(BrowserSession):
+class ChromeSession(KeepOpenSession):
     """Sesión de Chrome: `connect`, `close` y el modo manual `first_login`.
 
     El lanzador, el conector y las funciones de puerto se inyectan para
@@ -174,6 +179,29 @@ class ChromeSession(BrowserSession):
         steps = (
             lambda: self._terminate(process),
             lambda: self._release(connection),
+            lambda: self._port_file.unlink(missing_ok=True),
+        )
+        first_error: Exception | None = None
+        for step in steps:
+            try:
+                step()
+            except Exception as error:
+                if first_error is None:
+                    first_error = error
+        if first_error is not None:
+            raise first_error
+
+    def keep_open(self) -> None:
+        """Suelta la conexión y borra `data/chrome-port`; Chrome sigue abierto.
+
+        No termina el proceso. Es idempotente y no falla sin sesión. Intenta
+        los dos pasos aunque uno falle y propaga el primer fallo al final.
+        """
+        connection = self._connection
+        self._process = None
+        self._connection = None
+        steps = (
+            lambda: connection.detach() if connection is not None else None,
             lambda: self._port_file.unlink(missing_ok=True),
         )
         first_error: Exception | None = None

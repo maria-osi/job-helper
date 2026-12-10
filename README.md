@@ -69,21 +69,29 @@ Se abre Chrome visible con ese perfil, sin puerto de depuración y sin automatiz
 
 ### Freno y bloqueo
 
-`RunBrake` mira cada página que visita la ejecución. Si detecta un CAPTCHA, actividad inusual o el cierre de sesión, escribe `data/run-block`, añade el registro de la ejecución y lanza `RiskDetectedError`. Mientras `data/run-block` exista, una ejecución nueva falla con `RunBlockedError`.
+`RunBrake` mira cada página que visita la ejecución: la URL, el título y las URLs de los iframes visibles (`BrowserPage.frame_urls`). Si detecta un CAPTCHA, actividad inusual o el cierre de sesión, escribe `data/run-block`, añade el registro de la ejecución y lanza `RiskDetectedError`. Mientras `data/run-block` exista, una ejecución nueva falla con `RunBlockedError`.
 
-Para reanudar tras un bloqueo, revisa en LinkedIn qué ocurrió y borra el fichero a mano:
+Un iframe cuenta como CAPTCHA si su URL contiene `/checkpoint`, `captcha` o `uc=scraping`, sin distinguir mayúsculas. Los iframes de telemetría conocida (`li.protechts.net`, `cs.ns1p.net`, `merchantpool1.linkedin.com` y `www.google.com/recaptcha/enterprise/anchor`) se descartan antes y nunca frenan. `uc=scraping` también es marcador de CAPTCHA en la URL de la página y en su título. Leer los iframes no navega ni hace clic en ellos. Sus URLs llevan identificadores de sesión: solo viven en memoria durante la observación y no llegan a `data/run-block`, a `runs.jsonl` ni a ningún mensaje.
 
-```bash
-rm data/run-block
-```
+Ante un `RiskDetectedError`, la lista diaria deja Chrome abierto en la página de la señal (`ChromeSession.keep_open`): suelta la conexión de Playwright, no termina el proceso y borra `data/chrome-port`. Con cualquier otro fallo, o al terminar bien, cierra Chrome como siempre. Para reanudar:
 
-Ningún código lo borra.
+1. Resuelve la verificación en la ventana de Chrome que quedó abierta.
+2. Cierra Chrome del todo. Es obligatorio: un Chrome vivo con el mismo perfil impide lanzar el siguiente y la ejecución siguiente falla al conectar.
+3. Borra el bloqueo a mano:
+
+   ```bash
+   rm data/run-block
+   ```
+
+4. Vuelve a ejecutar.
+
+Ningún código borra `data/run-block`. El mensaje que muestra el notebook ante un riesgo lleva estos pasos.
 
 ### Qué guarda `data/`
 
 | Fichero | Contenido |
 | --- | --- |
-| `chrome-port` | Puerto de depuración de la sesión en curso. Se borra al cerrarla |
+| `chrome-port` | Puerto de depuración de la sesión en curso. Se borra al cerrarla o al dejar Chrome abierto ante un riesgo |
 | `run-block` | Señal que frenó la ejecución y su fecha |
 | `runs.jsonl` | Una línea por ejecución (también las de la lista diaria): inicio y fin, páginas visitadas, límites, señal y resultado |
 | `offer-state.sqlite` | Estado de cada oferta (`visto`, `rechazado`, `aplicado`) con su fecha |
@@ -114,7 +122,7 @@ Las URLs del log no llevan consulta ni fragmento. Solo se conservan completas la
   - **Tamaño de empresa:** «N empleados» y «N+ empleados» dan el tamaño `(N, N)` y la señal `employee_count`. La sección «Acerca de la empresa» (tamaño) aparece al hacer scroll, verificado contra páginas reales de LinkedIn. El equipo de contratación y las señales `verified_page`, `company_age`, `recruitment_agency_or_consultancy` y `repost` solo se leen si la página las muestra, y no se verificaron con una página que las traiga.
   - **Segundo filtro:** con la descripción y el detalle aplica todas las reglas de exclusión (`exclude_offer`): la oferta excluida no se emite, pero su apertura ya está contada.
 - **Topes duros:** `cap_limits` limita `limits` a 3 búsquedas, 30 ofertas abiertas y 3 perfiles visitados, aunque `criteria.yaml` pida más; un valor negativo vale 0, y uno menor que el tope no cambia. La recolección no abre más de lo que fija el presupuesto.
-- **Freno:** cada página pasa por `RunBrake` antes del scroll y de la extracción. Con una señal se para todo y `RiskDetectedError` o `RunBlockedError` suben sin silenciarse. Los fallos al vaciar, escribir o enviar la búsqueda salen como `search_failed`; el resto de fallos técnicos de la página suben tal cual. La fuente no añade texto de la página a ningún error.
+- **Freno:** cada página pasa por `RunBrake` antes del scroll y de la extracción. Pasa también las URLs de los iframes visibles. Con una señal se para todo y `RiskDetectedError` o `RunBlockedError` suben sin silenciarse. Los fallos al vaciar, escribir o enviar la búsqueda salen como `search_failed`; el resto de fallos técnicos de la página suben tal cual. La fuente no añade texto de la página a ningún error.
 
 ### Aviso a las personas reclutadoras
 
@@ -211,9 +219,9 @@ Ejecútalo con las variables cargadas y Qdrant en marcha, por ejemplo con `uv ru
 
 ### Notebook
 
-`list_daily_shortlist(environ=, profile_path=, criteria_path=, data_dir=)` (en `job_helper.bootstrap`) valida la configuración de Groq, Qdrant y Ollama, abre Chrome, ejecuta la lista y cierra la sesión siempre. Sigue siendo síncrona, pero ejecuta la sesión, la recogida y el cierre en un hilo propio sin bucle `asyncio`: así Playwright síncrono funciona dentro del kernel de Jupyter. Las rutas de Chrome salen del padre de `data_dir`, que debe ser `<raíz>/data`. Todo fallo sale como `DailyShortlistError` con un mensaje seguro; los errores desconocidos llevan un texto genérico, sin causa ni valores.
+`list_daily_shortlist(environ=, profile_path=, criteria_path=, data_dir=)` (en `job_helper.bootstrap`) valida la configuración de Groq, Qdrant y Ollama, abre Chrome, ejecuta la lista y cierra la sesión, salvo ante un riesgo: con `RiskDetectedError` deja Chrome abierto y el mensaje de `DailyShortlistError` añade los pasos de recuperación (ver [Freno y bloqueo](#freno-y-bloqueo)). Sigue siendo síncrona, pero ejecuta la sesión, la recogida y el cierre en un hilo propio sin bucle `asyncio`: así Playwright síncrono funciona dentro del kernel de Jupyter. Las rutas de Chrome salen del padre de `data_dir`, que debe ser `<raíz>/data`. Todo fallo sale como `DailyShortlistError` con un mensaje seguro; los errores desconocidos llevan un texto genérico, sin causa ni valores.
 
-Para usar `notebooks/daily_shortlist.ipynb`: carga el `.env` antes de arrancar Jupyter (`uv run --env-file .env jupyter lab`), con Qdrant levantado, Ollama en marcha y la sesión de LinkedIn iniciada, y ejecuta las celdas en orden. Muestra hasta cinco ofertas con sus seis subpuntuaciones, el total y las señales de confianza. No se ejecuta solo y se guarda sin salidas. Si la sesión está cerrada, muestra el mensaje y puede dejar `data/run-block`: bórralo a mano.
+Para usar `notebooks/daily_shortlist.ipynb`: carga el `.env` antes de arrancar Jupyter (`uv run --env-file .env jupyter lab`), con Qdrant levantado, Ollama en marcha y la sesión de LinkedIn iniciada, y ejecuta las celdas en orden. Muestra hasta cinco ofertas con sus seis subpuntuaciones, el total y las señales de confianza. No se ejecuta solo y se guarda sin salidas. Si el freno salta, por ejemplo con la sesión cerrada o una verificación, muestra el mensaje con los pasos de recuperación, deja Chrome abierto y crea `data/run-block`: resuelve la verificación, cierra Chrome, borra `data/run-block` y vuelve a ejecutar.
 
 ## Ofertas del Excel y Notion
 
