@@ -16,7 +16,7 @@ El dominio puntúa cada oferta de 0 a 100 con seis subpuntuaciones y reglas fija
 - `build_record_correction`: compara los borradores con los `.tex` que la persona editó y guarda cada par cambiado en `voice_corrections.jsonl`, con los marcadores en lugar del email y el teléfono. Los 3 pares más recientes por tipo se usan como ejemplos de su voz, solo con los fragmentos que cambiaron, en la siguiente preparación. No llama al modelo.
 - `build_publish_offers` (issue #42): lee las ofertas de `Ofertas_AI.xlsx`, que deja otro agente en local, y las puntúa con la misma rúbrica. Publica en una base de Notion, sin tope por ejecución, las nuevas que superan `fit_threshold`, y guarda las puntuadas en el catálogo local. No abre LinkedIn ni usa Qdrant, Ollama ni Mem0. Su entry point `job-helper-publish-offers` lo lanza la persona o, desatendido cada día a las 10:30, un agente de `launchd` que genera `job-helper-schedule-offers` y que la persona carga con `launchctl`.
 
-Fuente: README.md; docs/ARCHITECTURE.md; entrevista (2026-12-04), issues #11 a #14, #16 y #36
+Fuente: README.md; docs/USAGE.md; docs/ARCHITECTURE.md; entrevista (2026-12-04), issues #11 a #14, #16 y #36
 
 ## Uso previsto y fuera de uso
 
@@ -62,6 +62,6 @@ Fuente: AGENTS.md, sección «Comandos»; docs/CONSTITUTION.md, sección «Princ
 - Las posiciones ante el art. 50 del AI Act (solo usuaria y excepciones del art. 50.1 y 50.2) son decisión de la persona responsable y los textos no las confirman; ver [docs/ai-act.md](ai-act.md).
 - El sistema no toma decisiones sobre personas: puntúa ofertas. Clasificación del AI Act, riesgos de datos y amenazas en [docs/ai-act.md](ai-act.md), [docs/dpia.md](dpia.md) y [docs/security.md](security.md).
 
-Fuente: README.md, sección «Límites»; docs/ai-act.md; docs/dpia.md; docs/security.md
+Fuente: docs/USAGE.md, sección «Límites»; docs/ai-act.md; docs/dpia.md; docs/security.md
 
 Documento orientativo: no certifica cumplimiento ni es asesoramiento jurídico.
