@@ -4,7 +4,10 @@ from datetime import UTC, datetime
 
 import pytest
 
-from job_helper.application.application_files import ApplicationTexts
+from job_helper.application.application_files import (
+    ApplicationContent,
+    ApplicationTexts,
+)
 from job_helper.application.application_writer import (
     ApplicationWriterError,
     Draft,
@@ -15,6 +18,12 @@ from job_helper.application.build_prepare_application import (
 )
 from job_helper.application.cv_source import CvText
 from job_helper.application.placeholder_values import PlaceholderValueError
+from job_helper.domain.application_document import (
+    CvContent,
+    ExperienceEntry,
+    LetterContent,
+    SkillGroup,
+)
 from job_helper.domain.cataloged_offer import CatalogedOffer
 from job_helper.domain.errors import DomainError, Kind
 from job_helper.domain.modality import Modality
@@ -22,15 +31,32 @@ from job_helper.domain.scoring import Subscores
 from job_helper.domain.voice_example import DocumentKind, VoiceExample
 
 EMAIL, PHONE = "ana@example.test", "600 000 000"
-VALUES = {"{EMAIL}": EMAIL, "{TELEFONO}": PHONE}
-CV = ("Ana Pérez", "{EMAIL} · {TELEFONO}", "Servantrip 2015-2018")
+CONTACT = f"{EMAIL} | {PHONE}"
+VALUES = {"%%CONTACT%%": CONTACT, "%%EMAIL%%": EMAIL, "%%PHONE%%": PHONE}
+CV_TEXT = "## Experience\nServantrip 2015-2018, 1,214 jobs"
 PROFILE = (
     "# Resumen\nBackend con 3 años de Python.\n"
     "# Qué busco\nSECRETO-BUSCO\n"
     "# Qué no quiero\nSECRETO-NO\n"
     "# Stack\nPython\n"
 )
-LETTER = ("Hola, me interesa el puesto.", "Escribe a {EMAIL}.")
+CV = CvContent(
+    summary=("Backend developer since 2015.",),
+    skills=(SkillGroup(label="Languages", items=("Python",)),),
+    projects=(),
+    experience=(
+        ExperienceEntry(
+            title="Dev",
+            organization="Servantrip",
+            dates="2015-2018",
+            location="Madrid",
+            bullets=("Indexed 1,214 jobs.",),
+        ),
+    ),
+    education=(),
+)
+LETTER = LetterContent(opening="Hello.", relevance="I know Python.", motivation="Why.")
+NOW = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
 
 
 def make_offer(
@@ -76,11 +102,11 @@ class FakeProfile:
 
 
 class FakeCv:
-    def __init__(self, paragraphs: tuple[str, ...] = CV) -> None:
-        self.paragraphs = paragraphs
+    def __init__(self, text: str = CV_TEXT) -> None:
+        self.text = text
 
     def read(self) -> CvText:
-        return CvText(paragraphs=self.paragraphs)
+        return CvText(text=self.text)
 
 
 class FakeStore:
@@ -130,16 +156,14 @@ class FakeWriter:
 class FakeFiles:
     def __init__(self, existing: bool = False) -> None:
         self.existing = existing
-        self.writes: list[tuple[str, ApplicationTexts, ApplicationTexts]] = []
+        self.writes: list[tuple[str, ApplicationContent]] = []
         self.unfilled = False
 
     def exists(self, external_id: str) -> bool:
         return self.existing
 
-    def write(
-        self, external_id: str, final: ApplicationTexts, drafts: ApplicationTexts
-    ) -> bool:
-        self.writes.append((external_id, final, drafts))
+    def write(self, external_id: str, content: ApplicationContent) -> bool:
+        self.writes.append((external_id, content))
         return self.unfilled
 
     def read_drafts(self, external_id: str) -> ApplicationTexts:
@@ -168,23 +192,27 @@ def prepare(
         writer=writer,
         files=files,
         placeholder_values=VALUES if values is None else values,
+        clock=lambda: NOW,
     )
     return execute, writer, files, store
 
 
-def test_prepare_writes_cv_and_cover_letter() -> None:
+def test_prepare_writes_structured_content_with_local_data() -> None:
     execute, writer, files, _ = prepare()
 
     result = execute("o1")
 
-    assert result.written and not result.cv_without_placeholders
+    assert result.written and not result.unfilled_placeholders
     assert writer.calls == ["write", "review"]
-    [(external_id, final, drafts)] = files.writes
+    [(external_id, content)] = files.writes
     assert external_id == "o1"
-    assert len(final.cv) == len(CV)
-    assert final.cv[1] == f"{EMAIL} · {PHONE}"
-    assert final.letter[1] == f"Escribe a {EMAIL}."
-    assert drafts == ApplicationTexts(cv=CV, letter=LETTER)
+    assert content == ApplicationContent(
+        cv=CV,
+        letter=LETTER,
+        company_name="Acme",
+        job_title="Backend",
+        date_text="10 December 2026",
+    )
 
 
 def test_placeholder_values_never_reach_the_model() -> None:
@@ -196,10 +224,11 @@ def test_placeholder_values_never_reach_the_model() -> None:
         dumped = repr(request)
         assert EMAIL not in dumped
         assert PHONE not in dumped
-        assert "{EMAIL}" in dumped
+        assert CONTACT not in dumped
+        assert request.cv_text == CV_TEXT
 
 
-@pytest.mark.parametrize("missing", ["{EMAIL}", "{TELEFONO}"])
+@pytest.mark.parametrize("missing", ["%%EMAIL%%", "%%PHONE%%"])
 def test_missing_placeholder_value_stops_before_model(missing: str) -> None:
     values = {**VALUES, missing: "  "}
     execute, writer, files, _ = prepare(values=values)
@@ -207,14 +236,19 @@ def test_missing_placeholder_value_stops_before_model(missing: str) -> None:
     with pytest.raises(PlaceholderValueError) as caught:
         execute("o1")
 
-    variable = "CV_EMAIL" if missing == "{EMAIL}" else "CV_PHONE"
+    variable = "CV_EMAIL" if missing == "%%EMAIL%%" else "CV_PHONE"
     assert variable in str(caught.value)
     assert EMAIL not in str(caught.value) and PHONE not in str(caught.value)
     assert writer.calls == [] and files.writes == []
 
 
 def test_unsupported_figures_write_nothing() -> None:
-    bad = Draft(cv=CV, letter=("Subí las ventas un 80% en 2021.",))
+    bad = Draft(
+        cv=CV,
+        letter=LetterContent(
+            opening="Sales up 80% in 2021.", relevance="r", motivation="m"
+        ),
+    )
     execute, _, files, _ = prepare(writer=FakeWriter(draft=bad))
 
     with pytest.raises(DomainError) as caught:
@@ -226,7 +260,9 @@ def test_unsupported_figures_write_nothing() -> None:
 
 
 def test_figures_are_checked_on_the_reviewed_text() -> None:
-    reviewed = Draft(cv=CV, letter=("Llevo 99 años.",))
+    reviewed = Draft(
+        cv=CV, letter=LetterContent(opening="99 years.", relevance="r", motivation="m")
+    )
     execute, _, files, _ = prepare(writer=FakeWriter(reviewed=reviewed))
 
     with pytest.raises(DomainError):
@@ -242,7 +278,7 @@ def test_request_has_fixed_facts_and_no_web_text() -> None:
 
     request = writer.requests[0]
     assert len(request.facts) == 5
-    assert "No afirmes nada" in request.claim_limit
+    assert "Claim nothing" in request.claim_limit
     assert request.style_rules
     assert request.company == "Acme" and request.description == "Hacemos X."
     assert "example.test/jobs" not in repr(request)
@@ -279,43 +315,21 @@ def test_request_has_recent_voice_examples() -> None:
     assert (DocumentKind.COVER_LETTER, 3) in store.calls
 
 
-def test_cv_without_placeholders_is_a_warning_not_an_error() -> None:
-    plain = ("Ana Pérez", "Servantrip 2015-2018")
-    writer = FakeWriter(draft=Draft(cv=plain, letter=("Hola.",)))
-    execute, _, files, _ = prepare(writer=writer, cv=FakeCv(plain))
+def test_figures_in_master_and_facts_are_supported() -> None:
+    cv = CvContent(
+        summary=("Servantrip 2015–2018, 1,214 jobs, 2024.",),
+        skills=(),
+        projects=(),
+        experience=(),
+        education=(),
+    )
+    execute, _, files, _ = prepare(
+        writer=FakeWriter(draft=Draft(cv=cv, letter=LETTER)),
+        cv=FakeCv("## X\n1,214 and 2024"),
+    )
 
-    result = execute("o1")
-
-    assert result.written and result.cv_without_placeholders
-    assert files.writes[0][1].cv == plain
-
-
-@pytest.mark.parametrize("extra", [("Tabla {EMAIL}",), ("Pie {TELEFONO}",)])
-def test_markers_only_in_table_header_or_footer_are_not_a_warning(
-    extra: tuple[str, ...],
-) -> None:
-    class CvWithExtra:
-        def read(self) -> CvText:
-            return CvText(paragraphs=("Ana Pérez",), extra_paragraphs=extra)
-
-    writer = FakeWriter(draft=Draft(cv=("Ana Pérez",), letter=("Hola.",)))
-    execute, writer, _, _ = prepare(writer=writer, cv=CvWithExtra())  # type: ignore[arg-type]
-
-    result = execute("o1")
-
-    assert result.written and not result.cv_without_placeholders
-    assert all("{EMAIL}" not in repr(r) for r in writer.requests)
-
-
-def test_invalid_shape_raises_fixed_error_and_writes_nothing() -> None:
-    wrong = Draft(cv=("solo uno",), letter=LETTER)
-    execute, _, files, _ = prepare(writer=FakeWriter(draft=wrong))
-
-    with pytest.raises(ApplicationWriterError) as caught:
-        execute("o1")
-
-    assert caught.value.__cause__ is None
-    assert files.writes == []
+    assert execute("o1").written
+    assert files.writes
 
 
 def test_writer_failure_writes_nothing() -> None:
@@ -368,3 +382,11 @@ def test_unfilled_placeholders_warning_follows_the_files_port(
     execute, _, _, _ = prepare(files=files)
 
     assert execute("o1").unfilled_placeholders is unfilled
+
+
+def test_letter_date_comes_from_the_injected_clock() -> None:
+    execute, _, files, _ = prepare()
+
+    execute("o1")
+
+    assert files.writes[0][1].date_text == "10 December 2026"

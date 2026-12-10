@@ -1,12 +1,12 @@
 """Montaje del CV y la carta: marcadores del entorno, carpeta personal y errores."""
 
 import dataclasses
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
-from docx import Document
 
 from job_helper.application.application_writer import Draft, WriteRequest
 from job_helper.bootstrap import (
@@ -16,6 +16,14 @@ from job_helper.bootstrap import (
     record_correction,
 )
 from job_helper.bootstrap import application_documents as module
+from job_helper.domain.application_document import (
+    CvContent,
+    EducationEntry,
+    ExperienceEntry,
+    LetterContent,
+    ProjectEntry,
+    SkillGroup,
+)
 from job_helper.domain.cataloged_offer import CatalogedOffer
 from job_helper.domain.modality import Modality
 from job_helper.domain.scoring import Subscores
@@ -25,8 +33,25 @@ from job_helper.infrastructure.storage.sqlite_offer_catalog import SqliteOfferCa
 CRITERIA_EXAMPLE = Path(__file__).resolve().parent.parent / "criteria.example.yaml"
 EMAIL, PHONE = "ana@example.test", "600111222"
 API_KEY = "clave-ficticia-no-filtrar"
-CV = ("Ana Pérez", "{EMAIL} · {TELEFONO}", "Python desde 2020")
-LETTER = ("Hola, me interesa.", "Escribe a {EMAIL}.")
+MASTER_CV = "Ana Pérez\nana@example.test\n\n## Experience\nPython since 2020\n"
+CV_TEMPLATE = (
+    "\\name{Ana Pérez}\n%%EMAIL%% | %%PHONE%%\n%%SUMMARY%%\n%%TECHNICAL_SKILLS%%\n"
+    "%%PROJECTS%%\n%%EXPERIENCE%%\n%%EDUCATION%%\n"
+)
+LETTER_TEMPLATE = (
+    "%%CONTACT%%\n%%DATE%%\n%%COMPANY_NAME%% %%JOB_TITLE%%\n%%OPENING%%\n"
+    "%%RELEVANCE%%\n%%MOTIVATION%%\n"
+)
+CV = CvContent(
+    summary=("Python since 2020.",),
+    skills=(),
+    projects=(),
+    experience=(),
+    education=(),
+)
+LETTER = LetterContent(
+    opening="Hello, I am interested.", relevance="Fits.", motivation="Because."
+)
 
 
 class FakeWriter:
@@ -95,10 +120,11 @@ def project(tmp_path: Path, with_cv: bool = True) -> tuple[Path, Path, Path]:
     SqliteOfferCatalog(data_dir).save(offer())
     (personal / "profile.md").write_text("# Resumen\nPython.\n", encoding="utf-8")
     if with_cv:
-        document = Document()
-        for text in CV:
-            document.add_paragraph(text)
-        document.save(str(personal / "cv.docx"))
+        (personal / "master_cv.md").write_text(MASTER_CV, encoding="utf-8")
+        (personal / "cv_template.tex").write_text(CV_TEMPLATE, encoding="utf-8")
+        (personal / "cover_letter_template.tex").write_text(
+            LETTER_TEMPLATE, encoding="utf-8"
+        )
     return data_dir, output_dir, personal
 
 
@@ -115,8 +141,14 @@ def test_marker_values_come_from_env_and_never_reach_the_model(
     result = prepare(tmp_path, environ())
 
     assert result.written
-    final = Document(str(tmp_path / "output" / "o1" / "cv.docx"))
-    assert final.paragraphs[1].text == f"{EMAIL} · {PHONE}"
+    folder = tmp_path / "output" / "o1"
+    final = (folder / "cv.tex").read_text(encoding="utf-8")
+    assert f"{EMAIL} | {PHONE}" in final
+    letter = (folder / "cover_letter.tex").read_text(encoding="utf-8")
+    assert f"\\href{{mailto:{EMAIL}}}{{{EMAIL}}}" in letter
+    draft = (folder / "cv.draft.tex").read_text(encoding="utf-8")
+    assert "%%EMAIL%%" in draft
+    assert EMAIL not in draft
     assert FakeWriter.requests
     for request in FakeWriter.requests:
         assert EMAIL not in repr(request)
@@ -139,10 +171,9 @@ def test_missing_marker_value_names_the_variable_and_skips_the_model(
 
 def test_personal_data_dir_decides_where_cv_and_pairs_live(tmp_path: Path) -> None:
     prepare(tmp_path, environ())
-    final = tmp_path / "output" / "o1" / "cv.docx"
-    edited = Document(str(final))
-    edited.paragraphs[0].text = "Ana Pérez García"
-    edited.save(str(final))
+    final = tmp_path / "output" / "o1" / "cv.tex"
+    text = final.read_text(encoding="utf-8")
+    final.write_text(text.replace("Ana Pérez", "Ana Pérez García"), encoding="utf-8")
 
     recorded = record_correction(
         environ=environ(),
@@ -158,7 +189,7 @@ def test_personal_data_dir_decides_where_cv_and_pairs_live(tmp_path: Path) -> No
     assert "Ana Pérez García" in content
     assert EMAIL not in content
     assert PHONE not in content
-    assert "{EMAIL}" in content
+    assert "%%EMAIL%%" in content
 
 
 def test_record_without_changes_records_nothing(tmp_path: Path) -> None:
@@ -180,7 +211,7 @@ def test_missing_cv_names_the_file_without_secrets(tmp_path: Path) -> None:
         prepare(tmp_path, environ(), with_cv=False)
 
     message = error.value.message
-    assert "cv.docx" in message
+    assert "master_cv.md" in message
     for secret in (API_KEY, EMAIL, PHONE):
         assert secret not in message
     assert error.value.__cause__ is None
@@ -303,3 +334,93 @@ def test_list_catalog_offers_wraps_criteria_errors(tmp_path: Path) -> None:
     assert error.value.message != module.GENERIC_MESSAGE
     assert secret not in error.value.message
     assert error.value.__cause__ is None
+
+
+RICH_CV = CvContent(
+    summary=("Python since 2020 & APIs.", "Second paragraph with 100% focus."),
+    skills=(SkillGroup(label="Languages", items=("Python", "C#", "SQL_dialects")),),
+    projects=(
+        ProjectEntry(title="Tool_A", note="Open {source}", bullets=("Cut costs $5",)),
+    ),
+    experience=(
+        ExperienceEntry(
+            title="Engineer",
+            organization="Acme & Co",
+            dates="2020 - 2024",
+            location="Madrid",
+            bullets=("Built APIs", "Wrote tests ~ 90%"),
+        ),
+    ),
+    education=(EducationEntry(title="BSc", dates="2016", bullets=()),),
+)
+RICH_CV_TEMPLATE = (
+    "\\documentclass{article}\n\\begin{document}\n\\name{Ana Pérez}\n"
+    "\\href{mailto:%%EMAIL%%}{%%EMAIL%%} | %%PHONE%%\n%%SUMMARY%%\n"
+    "%%TECHNICAL_SKILLS%%\n%%PROJECTS%%\n%%EXPERIENCE%%\n%%EDUCATION%%\n"
+    "\\end{document}\n"
+)
+RICH_LETTER_TEMPLATE = (
+    "\\documentclass{letter}\n\\begin{document}\n%%CONTACT%%\n%%DATE%%\n"
+    "%%COMPANY_NAME%% %%JOB_TITLE%%\n%%OPENING%%\n%%RELEVANCE%%\n"
+    "%%MOTIVATION%%\nSincerely, Ana\n\\end{document}\n"
+)
+
+
+def balanced(tex: str) -> bool:
+    """Llaves (sin las escapadas) y \\begin/\\end emparejados."""
+    plain = re.sub(r"\\[{}\\]", "", tex)
+    begins = re.findall(r"\\begin\{(\w+)\}", tex)
+    ends = re.findall(r"\\end\{(\w+)\}", tex)
+    return plain.count("{") == plain.count("}") and sorted(begins) == sorted(ends)
+
+
+def test_end_to_end_documents_are_complete_private_and_well_formed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data_dir, output_dir, personal = project(tmp_path)
+    (personal / "master_cv.md").write_text(
+        MASTER_CV + "Figures 100 5 90 2024 2016 2020 1 2\n", encoding="utf-8"
+    )
+    (personal / "cv_template.tex").write_text(RICH_CV_TEMPLATE, encoding="utf-8")
+    (personal / "cover_letter_template.tex").write_text(
+        RICH_LETTER_TEMPLATE, encoding="utf-8"
+    )
+    rich_letter = LetterContent(
+        opening="Hello %%EMAIL%% & team", relevance="R_1 #2", motivation="M {x}"
+    )
+    monkeypatch.setattr(
+        FakeWriter, "write", lambda self, r: Draft(cv=RICH_CV, letter=rich_letter)
+    )
+
+    result = prepare_application(
+        environ=environ(CV_EMAIL="ana_b%c@example.test"),
+        data_dir=data_dir,
+        output_dir=output_dir,
+        external_id="o1",
+    )
+
+    assert result.written
+    assert not result.unfilled_placeholders
+    folder = output_dir / "o1"
+    assert sorted(p.name for p in folder.iterdir()) == [
+        "cover_letter.draft.tex",
+        "cover_letter.tex",
+        "cv.draft.tex",
+        "cv.tex",
+    ]
+    texts = {p.name: p.read_text(encoding="utf-8") for p in folder.iterdir()}
+    for name in ("cv.tex", "cover_letter.tex"):
+        assert not re.search(r"%%[A-Z_]+%%", texts[name])
+    for name, text in texts.items():
+        assert balanced(text), name
+        if name.endswith(".draft.tex"):
+            assert "ana_b" not in text and PHONE not in text
+        else:
+            assert "ana\\_b\\%c@example.test" in text
+    assert "%%EMAIL%%" in texts["cv.draft.tex"]
+    assert "%%PHONE%%" in texts["cv.draft.tex"]
+    assert "%%CONTACT%%" in texts["cover_letter.draft.tex"]
+    assert PHONE in texts["cv.tex"]
+    assert "\\role" in texts["cv.tex"]
+    assert "Hello %%EMAIL%%" not in texts["cover_letter.tex"]
+    assert "Hello \\%\\%EMAIL\\%\\%" in texts["cover_letter.tex"]

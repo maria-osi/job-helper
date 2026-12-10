@@ -1,4 +1,4 @@
-"""Valores de los marcadores del CV y comprobación de que están todos."""
+"""Valores de los marcadores de contacto y comprobación de que están todos."""
 
 from collections.abc import Mapping
 

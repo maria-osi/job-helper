@@ -12,7 +12,6 @@ dependencies = [
     "openpyxl>=3.1.5",
     "playwright>=1.65.2",
     "pydantic>=2.14.4",
-    "python-docx>=1.2.0",
     "pyyaml>=6.0.4",
     "qdrant-client>=1.20.0",
 ]
@@ -117,16 +116,5 @@ ignore_imports = [
     "job_helper.infrastructure.ai.** -> mem0",
     "job_helper.infrastructure.ai -> qdrant_client",
     "job_helper.infrastructure.ai.** -> qdrant_client",
-]
-unmatched_ignore_imports_alerting = "none"
-
-[[tool.importlinter.contracts]]
-name = "python-docx solo en documents"
-type = "forbidden"
-source_modules = ["job_helper"]
-forbidden_modules = ["docx"]
-ignore_imports = [
-    "job_helper.infrastructure.documents -> docx",
-    "job_helper.infrastructure.documents.** -> docx",
 ]
 unmatched_ignore_imports_alerting = "none"

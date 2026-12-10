@@ -3,6 +3,7 @@
 Cada test provoca el fallo real con `tmp_path` y dobles, sin red ni `launchctl`.
 """
 
+import ast
 import json
 import os
 import stat
@@ -16,8 +17,8 @@ import pytest
 from openpyxl import Workbook
 
 from job_helper.application.application_files import (
+    ApplicationContent,
     ApplicationFilesError,
-    ApplicationTexts,
 )
 from job_helper.application.application_writer import (
     ApplicationWriterError,
@@ -38,6 +39,7 @@ from job_helper.bootstrap.publish_offers import (
     PublishConfigError,
     load_publish_settings,
 )
+from job_helper.domain.application_document import CvContent, LetterContent
 from job_helper.domain.modality import Modality
 from job_helper.domain.scoring import Subscores
 from job_helper.domain.voice_example import DocumentKind, VoiceExample
@@ -46,10 +48,9 @@ from job_helper.infrastructure.ai.groq_application_writer import (
 )
 from job_helper.infrastructure.ai.groq_client import GroqClient
 from job_helper.infrastructure.ai.settings import AiSettings
-from job_helper.infrastructure.documents.docx_application_files import (
-    DocxApplicationFiles,
+from job_helper.infrastructure.documents.latex_application_files import (
+    LatexApplicationFiles,
 )
-from job_helper.infrastructure.documents.docx_cv_source import DocxCvSource
 from job_helper.infrastructure.notion.notion_api_publisher import (
     HttpResponse,
     NotionApiPublisher,
@@ -64,6 +65,7 @@ from job_helper.infrastructure.sources.excel_offer_source import (
     ExcelOfferSource,
 )
 from job_helper.infrastructure.sources.offers_file_error import OffersFileError
+from job_helper.infrastructure.storage.master_cv_file import MasterCvFile
 from job_helper.infrastructure.storage.voice_corrections_file import (
     VoiceCorrectionsFile,
 )
@@ -389,14 +391,33 @@ def test_publish_config_error_has_no_cause_for_missing_variable(
     assert str(error) == f"Configuración no válida: {missing}."
 
 
+def latex_files(tmp_path: Path, output: str = PATH_MARK) -> LatexApplicationFiles:
+    return LatexApplicationFiles(
+        tmp_path / output,
+        tmp_path / f"{FILE_MARK}_cv.tex",
+        tmp_path / f"{FILE_MARK}_letter.tex",
+        {},
+    )
+
+
 def test_application_files_error_has_no_cause_for_invalid_id_and_missing_files(
     tmp_path: Path,
 ) -> None:
-    files = DocxApplicationFiles(tmp_path / PATH_MARK, tmp_path / f"{FILE_MARK}.docx")
-    texts = ApplicationTexts(cv=(CONTENT_MARK,), letter=(CONTENT_MARK,))
+    files = latex_files(tmp_path)
+    content = ApplicationContent(
+        cv=CvContent(
+            summary=(CONTENT_MARK,), skills=(), projects=(), experience=(), education=()
+        ),
+        letter=LetterContent(
+            opening=CONTENT_MARK, relevance=CONTENT_MARK, motivation=CONTENT_MARK
+        ),
+        company_name=CONTENT_MARK,
+        job_title=CONTENT_MARK,
+        date_text=CONTENT_MARK,
+    )
     calls = (
         lambda: files.exists(f"../{PATH_MARK}"),
-        lambda: files.write("1", texts, texts),
+        lambda: files.write("1", content),
         lambda: files.read_drafts("1"),
         lambda: files.read_final("1"),
     )
@@ -406,14 +427,19 @@ def test_application_files_error_has_no_cause_for_invalid_id_and_missing_files(
         assert_no_cause(caught.value, (CONTENT_MARK,))
 
 
-def test_application_files_error_has_no_cause_for_corrupt_documents(
+def test_application_files_error_has_no_cause_for_unreadable_documents(
     tmp_path: Path,
 ) -> None:
     folder = tmp_path / "out" / "1"
     folder.mkdir(parents=True)
-    for name in ("cv.docx", "cover_letter.docx", "drafts.json"):
-        (folder / name).write_text(CONTENT_MARK, encoding="utf-8")
-    files = DocxApplicationFiles(tmp_path / "out", tmp_path / "cv.docx")
+    for name in (
+        "cv.tex",
+        "cover_letter.tex",
+        "cv.draft.tex",
+        "cover_letter.draft.tex",
+    ):
+        (folder / name).write_bytes(b"\xff\xfe" + CONTENT_MARK.encode())
+    files = latex_files(tmp_path, "out")
 
     for call in (lambda: files.read_drafts("1"), lambda: files.read_final("1")):
         with pytest.raises(ApplicationFilesError) as caught:
@@ -422,12 +448,28 @@ def test_application_files_error_has_no_cause_for_corrupt_documents(
 
 
 def test_cv_source_error_has_no_cause(tmp_path: Path) -> None:
-    broken = tmp_path / "cv.docx"
-    broken.write_text(CONTENT_MARK, encoding="utf-8")
-    for path in (broken, tmp_path / "ausente.docx"):
+    broken = tmp_path / "master_cv.md"
+    broken.write_bytes(b"\xff\xfe" + CONTENT_MARK.encode())
+    nameless = tmp_path / "sin_secciones.md"
+    nameless.write_text(CONTENT_MARK, encoding="utf-8")
+    for path in (broken, nameless, tmp_path / "ausente.md"):
         with pytest.raises(CvSourceError) as caught:
-            DocxCvSource(path).read()
+            MasterCvFile(path).read()
         assert_no_cause(caught.value, (CONTENT_MARK,))
+
+
+def test_no_module_imports_docx() -> None:
+    root = Path(__file__).resolve().parents[1]
+    for folder in ("src", "tests"):
+        for path in (root / folder).rglob("*.py"):
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if isinstance(node, ast.Import):
+                    names = [alias.name for alias in node.names]
+                elif isinstance(node, ast.ImportFrom):
+                    names = [node.module or ""]
+                else:
+                    continue
+                assert all(name.split(".")[0] != "docx" for name in names), path
 
 
 def test_application_writer_error_has_no_cause() -> None:
@@ -441,7 +483,7 @@ def test_application_writer_error_has_no_cause() -> None:
         title="t",
         company="c",
         description=None,
-        cv=("a",),
+        cv_text="a",
         profile_text="p",
         facts=(),
         claim_limit="l",

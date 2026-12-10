@@ -1,4 +1,4 @@
-"""Puerto que entrega el texto del CV base."""
+"""Puerto que entrega el cuerpo del CV maestro."""
 
 from dataclasses import dataclass
 from typing import Protocol
@@ -10,13 +10,11 @@ class CvSourceError(Exception):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class CvText:
-    paragraphs: tuple[str, ...]
-    """Párrafos del CV en orden; el índice identifica cada uno."""
-    extra_paragraphs: tuple[str, ...] = ()
-    """Texto de tablas, cabeceras y pies: no va al modelo, solo cuenta marcadores."""
+    text: str
+    """Cuerpo del CV maestro, sin la cabecera de contacto."""
 
 
 class CvSource(Protocol):
     def read(self) -> CvText:
-        """Lee el CV con los marcadores sin rellenar. Lanza `CvSourceError`."""
+        """Lee el cuerpo del CV maestro. Lanza `CvSourceError`."""
         ...

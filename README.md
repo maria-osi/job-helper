@@ -36,7 +36,7 @@ cp profile.example.md profile.md
 cp criteria.example.yaml criteria.yaml
 ```
 
-Los ficheros reales viven en la carpeta que dice `PERSONAL_DATA_DIR` en `.env`, relativa a la raíz del proyecto (`.env.example` trae `datos personales`; sin la variable, la raíz). La lista diaria, la publicación del Excel y el CV con la carta leen de ahí `profile.md` y `criteria.yaml`; el CV y la carta leen también `cv.docx` y guardan `voice_corrections.jsonl`. `.gitignore` deja fuera `profile.md`, `criteria.yaml` y la carpeta `datos personales/`, así que `git status` no los muestra. Edita siempre las copias, nunca las plantillas. Ver también [Límites](#límites).
+Los ficheros reales viven en la carpeta que dice `PERSONAL_DATA_DIR` en `.env`, relativa a la raíz del proyecto (`.env.example` trae `datos personales`; sin la variable, la raíz). La lista diaria, la publicación del Excel y el CV con la carta leen de ahí `profile.md` y `criteria.yaml`; el CV y la carta leen también `master_cv.md`, `cv_template.tex` y `cover_letter_template.tex` y guardan `voice_corrections.jsonl`. `.gitignore` deja fuera `profile.md`, `criteria.yaml` y la carpeta `datos personales/`, así que `git status` no los muestra. Edita siempre las copias, nunca las plantillas. Ver también [Límites](#límites).
 
 ### Cómo se lee `criteria.yaml`
 
@@ -343,32 +343,34 @@ Cada respuesta que muestra el notebook lleva la marca «Texto generado por un mo
 
 ## CV y carta de una oferta
 
-`notebooks/cv_cover_letter.ipynb` prepara el CV adaptado y la carta de presentación de una oferta del catálogo local. Necesita `cv.docx`, `profile.md` y `criteria.yaml` en `PERSONAL_DATA_DIR`, el catálogo (`data/offer-catalog.sqlite`) y en `.env` `AI_API_KEY`, `AI_CHAT_MODEL`, `CV_EMAIL` y `CV_PHONE`. No abre LinkedIn ni Chrome y no usa Qdrant, Ollama ni Mem0. Arranca con `uv run --env-file .env jupyter lab`, ejecuta las celdas en orden y se guarda sin salidas.
+`notebooks/cv_cover_letter.ipynb` prepara el CV adaptado y la carta de presentación de una oferta del catálogo local. Necesita `master_cv.md`, `cv_template.tex`, `cover_letter_template.tex`, `profile.md` y `criteria.yaml` en `PERSONAL_DATA_DIR`, el catálogo (`data/offer-catalog.sqlite`) y en `.env` `AI_API_KEY`, `AI_CHAT_MODEL`, `CV_EMAIL` y `CV_PHONE`. No abre LinkedIn ni Chrome y no usa Qdrant, Ollama ni Mem0. Arranca con `uv run --env-file .env jupyter lab`, ejecuta las celdas en orden y se guarda sin salidas.
 
 ### Cómo se prepara
 
 1. La primera celda lista las ofertas del catálogo cuyo total alcanza el umbral de encaje, de mayor a menor (`list_catalog_offers`, con `select_fit_offers`). El umbral es `limits.fit_threshold` de `criteria.yaml`, el mismo de la lista diaria. Si ninguna lo alcanza, el notebook lo avisa. Pones el identificador en `external_id`.
-2. `prepare_application` (en `job_helper.bootstrap`) pide a Groq el CV adaptado y la carta, y una segunda llamada revisa el borrador contra las reglas de estilo. El CV adaptado conserva el número de párrafos del CV base; si el modelo devuelve otra forma, falla.
-3. El código rechaza el texto si trae años o cifras que no están en el CV ni en el perfil (error de dominio `application.figures_unsupported`). Los hechos que el modelo no puede contradecir (`FIXED_FACTS`) y el límite de afirmaciones (`CLAIM_LIMIT`) están en `src/job_helper/domain/candidate_facts.py`; las reglas de estilo, en `STYLE_RULES` de `application_text.py`.
-4. Los documentos se escriben en `output/<external_id>/`: `cv.docx` (copia de tu CV con el texto reemplazado), `cover_letter.docx` y `drafts.json` (los borradores, con los marcadores sin rellenar). La escritura es atómica: un fallo no deja ficheros a medias. Un identificador vacío, `.`, `..` o con rutas se rechaza.
+2. `prepare_application` (en `job_helper.bootstrap`) pide a Groq el CV adaptado y la carta, en inglés, y una segunda llamada revisa el borrador contra las reglas de estilo. El modelo devuelve texto estructurado (resumen, grupos de habilidades, proyectos, experiencia y estudios para el CV; apertura, relevancia y motivación para la carta), nunca LaTeX; si la respuesta no tiene esa forma, falla. El código convierte ese texto en LaTeX y escapa los caracteres especiales.
+3. El código rechaza el texto si trae años o cifras que no están en el cuerpo del CV maestro, el perfil ni los hechos fijados (error de dominio `application.figures_unsupported`). Los hechos que el modelo no puede contradecir (`FIXED_FACTS`) y el límite de afirmaciones (`CLAIM_LIMIT`) están en `src/job_helper/domain/candidate_facts.py`; las reglas de estilo, en `STYLE_RULES` de `application_text.py`.
+4. Los documentos se escriben en `output/<external_id>/`: `cv.tex` y `cover_letter.tex`, para pegarlos en Overleaf, y los borradores `cv.draft.tex` y `cover_letter.draft.tex`, con el contacto sin sustituir. La escritura es atómica: un fallo no deja ficheros a medias. Un identificador vacío, `.`, `..` o con rutas se rechaza.
 
 Si ya hay documentos de esa oferta, `prepare_application` no los sobrescribe: devuelve `written=False` y el notebook lo avisa. Pon `replace = True` en la celda de ajustes para reemplazarlos.
 
-### Marcadores del CV
+### Master y plantillas
 
-Tu `cv.docx` lleva `{EMAIL}` y `{TELEFONO}` donde van esos datos. Sus valores salen de `CV_EMAIL` y `CV_PHONE`; si falta uno, el caso de uso falla con `PlaceholderValueError`, que nombra solo la variable. El modelo recibe los párrafos del cuerpo con los marcadores sin rellenar y los deja tal cual. El relleno se hace en local, también en tablas (incluidas las anidadas), cabeceras y pies, que no pasan por el modelo. El notebook avisa si el CV base no trae ningún marcador y si, tras rellenar, queda alguno sin sustituir.
+`master_cv.md` es la fuente del CV. Su cabecera (contacto, enlaces y ubicación) queda fuera: al modelo solo llega el cuerpo, desde la primera línea `## `. `cv_template.tex` y `cover_letter_template.tex` llevan lo estático (nombre, enlaces, firma) y huecos `%%NOMBRE%%` que se rellenan en una sola pasada. CV: `%%EMAIL%%`, `%%PHONE%%`, `%%SUMMARY%%`, `%%TECHNICAL_SKILLS%%`, `%%PROJECTS%%`, `%%EXPERIENCE%%` y `%%EDUCATION%%`. Carta: `%%CONTACT%%`, `%%DATE%%`, `%%COMPANY_NAME%%`, `%%JOB_TITLE%%`, `%%OPENING%%`, `%%RELEVANCE%%` y `%%MOTIVATION%%`. Si falta una plantilla o un hueco, no se escribe nada.
+
+El email y el teléfono salen de `CV_EMAIL` y `CV_PHONE`; si falta uno, el caso de uso falla con `PlaceholderValueError`, que nombra solo la variable. Se sustituyen en local y no pasan por el modelo; el contacto de la carta se compone en local, con el email como enlace `mailto:`. La fecha de la carta y los nombres de la empresa y el puesto los pone el código. El notebook avisa si, tras rellenar, queda algún hueco sin sustituir.
 
 ### Aprendizaje de tu estilo
 
-Edita los DOCX de `output/<external_id>/` y guárdalos. La última celda llama a `record_correction`, que compara cada documento con `drafts.json` y, si cambió, guarda el par (borrador, versión final) en `voice_corrections.jsonl`, en `PERSONAL_DATA_DIR`. No llama al modelo. Antes de guardar, devuelve los marcadores donde estaba tu email y tu teléfono, así que el fichero no los contiene. En las siguientes preparaciones, los 3 pares más recientes de cada tipo (CV y carta) van como ejemplos de tu voz. Sin correcciones registradas, no hay ejemplos.
+Edita los `.tex` de `output/<external_id>/` y guárdalos. La última celda llama a `record_correction`, que compara cada `.tex` final con su borrador y, si cambió, guarda el par (borrador, versión final) en `voice_corrections.jsonl`, en `PERSONAL_DATA_DIR`. No llama al modelo. Antes de guardar, devuelve los marcadores donde estaba tu email y tu teléfono, así que el fichero no los contiene. En las siguientes preparaciones, los 3 pares más recientes de cada tipo (CV y carta) van como ejemplos de tu voz, solo con los fragmentos que cambiaron. Sin correcciones registradas, no hay ejemplos.
 
 ### Borrado y conservación de los documentos
 
-Borrar la carpeta `output/<external_id>/` suprime el CV, la carta y `drafts.json` de esa oferta. Borrar `voice_corrections.jsonl`, en `PERSONAL_DATA_DIR`, suprime los pares de voz. Ninguno de los dos tiene plazo automático: los borras tú. Los datos de la empresa que salen en los documentos vienen solo de la oferta del catálogo.
+Borrar la carpeta `output/<external_id>/` suprime el CV, la carta y los borradores de esa oferta. Borrar `voice_corrections.jsonl`, en `PERSONAL_DATA_DIR`, suprime los pares de voz. Ninguno de los dos tiene plazo automático: los borras tú. Los datos de la empresa que salen en los documentos vienen solo de la oferta del catálogo.
 
 ### Qué sale de tu ordenador con el CV y la carta
 
-Hacia Groq van el título, la empresa y la descripción de la oferta; los párrafos del cuerpo del CV con los marcadores; las secciones del perfil que lista `PROFILE_HEADINGS` en `build_prepare_application.py`; los hechos, el límite y las reglas de estilo; y los pares de voz guardados. No van el email ni el teléfono, el contacto de la oferta, su URL ni el texto de tablas, cabeceras y pies. `WriteRequest` no tiene campo para ellos. El resultado se valida y se muestra como texto generado por un modelo; el notebook avisa de ello y de que usa los pares de voz. Las condiciones de Groq siguen pendientes (ver [Qué sale de tu ordenador](#qué-sale-de-tu-ordenador)). Todo fallo sale como `PrepareApplicationError` con un mensaje seguro, sin causa ni textos del CV.
+Hacia Groq van el título, la empresa y la descripción de la oferta; el cuerpo del CV maestro, sin su cabecera; las secciones del perfil que lista `PROFILE_HEADINGS` en `build_prepare_application.py`; los hechos, el límite y las reglas de estilo; y los fragmentos que cambiaron en cada corrección (`changed_fragments`). No van el email ni el teléfono, el contacto compuesto, los enlaces de la cabecera del master ni la URL de la oferta. `WriteRequest` no tiene campo para ellos. El texto sale en inglés y se escribe solo en local (`output/`). El resultado se valida y se muestra como texto generado por un modelo; el notebook avisa de ello y de que usa los pares de voz. Las condiciones de Groq siguen pendientes (ver [Qué sale de tu ordenador](#qué-sale-de-tu-ordenador)). Todo fallo sale como `PrepareApplicationError` con un mensaje seguro, sin causa ni textos del CV.
 
 ## Cómo se trabaja
 
