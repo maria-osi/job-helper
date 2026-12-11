@@ -43,4 +43,4 @@ Respeta las capas y las reglas de importación descritas en [`ARCHITECTURE.md`](
 
 ## Licencia
 
-El repositorio no incluye todavía un fichero `LICENSE`; no presupongas permisos de reutilización que no estén expresamente concedidos. Si se incorpora una licencia, deberá conservarse también la atribución de [`NOTICE`](../NOTICE).
+El proyecto se distribuye bajo la licencia Apache-2.0, según el fichero [`LICENSE`](../LICENSE). Al redistribuirlo debe conservarse la atribución de [`NOTICE`](../NOTICE).
